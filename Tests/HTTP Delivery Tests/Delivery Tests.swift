@@ -1,0 +1,135 @@
+import Byte
+import HTTP_Delivery
+import RFC_9110
+import Testing
+
+@Suite
+struct `Delivery Tests` {
+    let page = IETF.RFC.`9110`.Message.Response<[Byte]>(
+        status: .ok,
+        headers: [
+            IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: "text/css; charset=utf-8")),
+            IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "public, max-age=31536000, immutable")),
+        ],
+        content: [Byte](utf8: String(repeating: "body { margin: 0 } ", count: 400))
+    )
+
+    static func tag(_ body: [Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag {
+        .strong("length-\(body.count)")
+    }
+
+    func request(encodings: String? = nil, holding: String? = nil) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
+        var headers = IETF.RFC.`9110`.Message.Headers()
+        if let encodings {
+            headers.append(IETF.RFC.`9110`.Field(name: .acceptEncoding, value: IETF.RFC.`9110`.Field.Value(unchecked: encodings)))
+        }
+        if let holding {
+            headers.append(IETF.RFC.`9110`.Field(name: .ifNoneMatch, value: IETF.RFC.`9110`.Field.Value(unchecked: holding)))
+        }
+        return IETF.RFC.`9110`.Message.Request(method: .get, target: IETF.RFC.`9110`.Target(unchecked: "/style.css"), headers: headers)
+    }
+
+    @Test
+    func `a lasting answer's cache control is the site's directives, written in RFC 9111's order`() {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(), tag: Self.tag)
+        #expect(delivered.headers[.cacheControl].map(\.rawValue) == ["max-age=31536000, public, immutable"])
+    }
+
+    @Test(arguments: ["gzip", "gzip, deflate, br", "br;q=1.0, gzip;q=0.8", "*"])
+    func `text goes out gzipped to a reader that takes gzip`(encodings: String) {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: encodings), tag: Self.tag)
+        let body = (delivered.content ?? []).map(\.bitPattern)
+        #expect(delivered.headers[.contentEncoding].map(\.rawValue) == ["gzip"])
+        #expect(body.starts(with: [0x1F, 0x8B]) && body.count < (page.content ?? []).count / 3)
+        #expect(delivered.headers[.vary].map(\.rawValue) == ["accept-encoding"])
+    }
+
+    @Test(arguments: [nil, "identity", "gzip;q=0", "br"])
+    func `text goes out as it is to a reader that does not take gzip`(encodings: String?) {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: encodings), tag: Self.tag)
+        #expect(delivered.headers[.contentEncoding].isEmpty && delivered.content == page.content)
+    }
+
+    @Test
+    func `a reader that holds the answer already gets 304 and no body`() throws {
+        let first = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: "gzip"), tag: Self.tag)
+        let tag = try #require(first.headers[.etag].first?.rawValue)
+        let again = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: "gzip", holding: tag), tag: Self.tag)
+        #expect(again.status == .notModified && (again.content ?? []).isEmpty)
+        let plain = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(holding: tag), tag: Self.tag)
+        #expect(plain.status == .ok && plain.content == page.content, "a gzipped copy's tag is not the plain copy's")
+    }
+
+    @Test
+    func `an answer without cache control is revalidated and tagged`() throws {
+        var fresh = page
+        fresh.headers.remove(.cacheControl)
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: fresh, to: request(), tag: Self.tag)
+        #expect(delivered.headers[.cacheControl].map(\.rawValue) == ["no-cache"])
+        let tag = try #require(delivered.headers[.etag].first?.rawValue)
+        #expect(tag.hasPrefix("\"") && tag.hasSuffix("\""))
+    }
+
+    @Test
+    func `a personal answer is not stored and carries no tag`() {
+        var personal = page
+        personal.headers.remove(.cacheControl)
+        personal.headers.append(IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store")))
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: personal, to: request(holding: "*"), tag: Self.tag)
+        #expect(delivered.headers[.etag].isEmpty && delivered.status == .ok)
+    }
+
+    @Test
+    func `a negotiated answer varies on its language and its encoding`() {
+        var negotiated = page
+        negotiated.headers.append(IETF.RFC.`9110`.Field(name: .vary, value: IETF.RFC.`9110`.Field.Value(unchecked: "Accept-Language")))
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: negotiated, to: request(), tag: Self.tag)
+        #expect(delivered.headers[.vary].map(\.rawValue) == ["accept-language, accept-encoding"])
+    }
+
+    @Test
+    func `a picture is never gzipped and varies on nothing`() {
+        let picture = IETF.RFC.`9110`.Message.Response<[Byte]>(
+            status: .ok,
+            headers: [IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: "image/png"))],
+            content: [Byte](repeating: Byte(bitPattern: 0), count: 4096)
+        )
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: picture, to: request(encodings: "gzip"), tag: Self.tag)
+        #expect(delivered.headers[.contentEncoding].isEmpty && delivered.headers[.vary].isEmpty)
+    }
+
+    @Test
+    func `the tag is the one the caller names, and the gzipped copy's adds -gzip`() throws {
+        let plain = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(), tag: Self.tag)
+        let gzipped = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: "gzip"), tag: Self.tag)
+        #expect(plain.headers[.etag].first?.rawValue == "\"length-\((page.content ?? []).count)\"")
+        #expect(gzipped.headers[.etag].first?.rawValue == "\"length-\((page.content ?? []).count)-gzip\"")
+    }
+}
+
+@Suite
+struct `Builder Tests` {
+    @Test
+    func `text is plain UTF-8 with the status asked for`() {
+        let answer = IETF.RFC.`9110`.Message.Response<[Byte]>(text: "Not found\n", status: .notFound)
+        #expect(answer.status == .notFound)
+        #expect(answer.headers[.contentType].map(\.rawValue) == ["text/plain; charset=utf-8"])
+        #expect(answer.content == [Byte](utf8: "Not found\n"))
+    }
+
+    @Test
+    func `a typed body carries its media type`() {
+        let answer = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .ok, type: .png, content: [Byte](repeating: Byte(bitPattern: 1), count: 3))
+        #expect(answer.headers[.contentType].map(\.rawValue) == ["image/png"])
+        #expect(answer.content?.count == 3)
+    }
+
+    @Test
+    func `a redirect is 303 and a move is 308, each to its location with no body`() {
+        let redirect = IETF.RFC.`9110`.Message.Response<[Byte]>(redirect: "/account")
+        let moved = IETF.RFC.`9110`.Message.Response<[Byte]>(moved: "https://example.com/")
+        #expect(redirect.status == .seeOther && redirect.headers[.location].map(\.rawValue) == ["/account"])
+        #expect(moved.status == .permanentRedirect && moved.headers[.location].map(\.rawValue) == ["https://example.com/"])
+        #expect((redirect.content ?? []).isEmpty && (moved.content ?? []).isEmpty)
+    }
+}

@@ -1,0 +1,114 @@
+import Byte
+import HTTP_Delivery
+import HTTP_Site
+import RFC_3986
+import RFC_9110
+import Testing
+import IETF_RFC_7034
+import W3C_CSP3
+import WHATWG_HTML_Cross_Origin_Opener_Policy
+
+typealias Answer = IETF.RFC.`9110`.Message.Response<[Byte]>
+
+func field(_ answer: Answer, _ name: String) -> [String] {
+    answer.headers[IETF.RFC.`9110`.Field.Name(unchecked: name)].map(\.rawValue)
+}
+
+@Suite
+struct `Site Tests` {
+    static let policy = W3C.CSP3.Policy(
+        W3C.CSP3.Directive(.defaultSrc, sources: [.self]),
+        W3C.CSP3.Directive(.objectSrc, sources: [.none])
+    )
+
+    @Test
+    func `the security fields replace fields of the same name and leave out what the site does not want`() {
+        var answer = Answer(text: "hi")
+        answer.headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "Referrer-Policy"), value: IETF.RFC.`9110`.Field.Value(unchecked: "unsafe-url")))
+        answer.secure(Site.Security(content: Self.policy))
+        #expect(field(answer, "Strict-Transport-Security") == ["max-age=31536000"])
+        #expect(field(answer, "X-Content-Type-Options") == ["nosniff"])
+        #expect(field(answer, "Referrer-Policy") == ["strict-origin-when-cross-origin"])
+        #expect(field(answer, "Content-Security-Policy") == ["default-src 'self'; object-src 'none'"])
+        #expect(field(answer, "X-Frame-Options").isEmpty)
+        #expect(field(answer, "Cross-Origin-Opener-Policy").isEmpty)
+    }
+
+    @Test
+    func `a site on plain HTTP sends no Strict-Transport-Security`() {
+        var answer = Answer(text: "hi")
+        answer.secure(Site.Security(transport: nil, content: Self.policy, framing: .deny, opener: .init(.sameOrigin)))
+        #expect(field(answer, "Strict-Transport-Security").isEmpty)
+        #expect(field(answer, "X-Frame-Options") == ["DENY"])
+        #expect(field(answer, "Cross-Origin-Opener-Policy") == ["same-origin"])
+    }
+
+    @Test
+    func `only pages and JSON documents are kept out of an index`() {
+        var page = Answer(status: .ok, type: IETF.RFC.`9110`.MediaType("text", "html", parameters: ["charset": "utf-8"]))
+        var data = Answer(status: .ok, type: IETF.RFC.`9110`.MediaType("application", "json"))
+        var text = Answer(text: "hi")
+        page.unindex()
+        page.unindex()
+        data.unindex()
+        text.unindex()
+        #expect(field(page, "X-Robots-Tag") == ["noindex"])
+        #expect(!page.isIndexed)
+        #expect(field(data, "X-Robots-Tag") == ["noindex"])
+        #expect(text.isIndexed && field(text, "X-Robots-Tag").isEmpty)
+        page.index()
+        #expect(page.isIndexed)
+    }
+
+    @Test
+    func `a personal answer is not stored unless it already says how, and a fingerprinted one lasts a year`() {
+        var personal = Answer(text: "hi")
+        personal.personalize()
+        #expect(field(personal, "Cache-Control") == ["no-store"])
+        var said = Answer(text: "hi")
+        said.last()
+        said.personalize()
+        #expect(field(said, "Cache-Control") == ["max-age=31536000, public, immutable"])
+    }
+
+    @Test
+    func `an asset answers its path, and an old fingerprint of it answers 404`() throws {
+        let type = IETF.RFC.`9110`.MediaType("text", "css")
+        let assets = Site.Assets(
+            [Site.Asset(path: "/style.abc.css", type: type, content: [Byte](utf8: "a{}"), lasting: true), Site.Asset(path: "/icon.png", type: type, content: [])],
+            families: [Site.Family(prefix: "/style.", suffix: ".css")]
+        )
+        let current = try #require(assets.answer("/style.abc.css"))
+        #expect(current.status == .ok && current.content == [Byte](utf8: "a{}"))
+        #expect(field(current, "Cache-Control") == ["max-age=31536000, public, immutable"])
+        #expect(field(try #require(assets.answer("/icon.png")), "Cache-Control").isEmpty)
+        #expect(assets.answer("/style.old.css")?.status == .notFound)
+        #expect(assets.answer("/other") == nil)
+    }
+
+    @Test
+    func `the www name and each alias move permanently to the same target on the canonical host`() throws {
+        let canonical = try #require(Site.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law/"), aliases: ["Rule-Law.nl"]))
+        func asked(_ host: String) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
+            var request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: .origin(path: try! .init("/a"), query: try! .init("b=1")))
+            request.headers.append(IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: host)))
+            return request
+        }
+        for host in ["www.rule.law", "rule-law.nl:443", "WWW.rule-law.nl"] {
+            let moved = try #require(canonical.answer(asked(host)), "\(host)")
+            #expect(moved.status == .movedPermanently)
+            #expect(field(moved, "Location") == ["https://rule.law/a?b=1"])
+        }
+        #expect(canonical.answer(asked("rule.law")) == nil)
+        #expect(canonical.answer(asked("feed.rule.law")) == nil)
+    }
+
+    @Test
+    func `the client is the last address the proxy added`() {
+        var headers: IETF.RFC.`9110`.Message.Headers = []
+        #expect(Site.client(headers) == nil)
+        headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For"), value: IETF.RFC.`9110`.Field.Value(unchecked: "1.1.1.1, 2.2.2.2")))
+        headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For"), value: IETF.RFC.`9110`.Field.Value(unchecked: "3.3.3.3,\t 4.4.4.4")))
+        #expect(Site.client(headers) == "4.4.4.4")
+    }
+}

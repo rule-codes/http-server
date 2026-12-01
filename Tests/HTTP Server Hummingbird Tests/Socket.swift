@@ -1,0 +1,70 @@
+#if Hummingbird
+    #if canImport(Darwin)
+        import Darwin
+    #elseif canImport(Glibc)
+        import Glibc
+    #endif
+
+    final class Socket: @unchecked Sendable {
+        let descriptor: Int32
+
+        init?(port: Int) {
+            #if canImport(Darwin)
+                let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+            #else
+                let descriptor = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+            #endif
+            guard descriptor >= 0 else { return nil }
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = in_port_t(UInt16(port).bigEndian)
+            address.sin_addr.s_addr = unsafe inet_addr("127.0.0.1")
+            let connected = withUnsafePointer(to: &address) { pointer in
+                unsafe pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { unsafe connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            guard connected == 0 else {
+                closing(descriptor)
+                return nil
+            }
+            self.descriptor = descriptor
+        }
+
+        func send(_ text: String) {
+            let bytes = Array(text.utf8)
+            _ = bytes.withUnsafeBytes { unsafe write(descriptor, $0.baseAddress, $0.count) }
+        }
+
+        func read(until marker: String) async -> String {
+            var received: [UInt8] = []
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while !String(decoding: received, as: UTF8.self).contains(marker) {
+                let count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
+                if count > 0 {
+                    received += buffer[..<count]
+                } else if count == 0 {
+                    break
+                } else {
+                    do {
+                        try await Task.sleep(for: .milliseconds(10))
+                    } catch {
+                        break
+                    }
+                }
+            }
+            return String(decoding: received, as: UTF8.self)
+        }
+
+        func close() {
+            _ = shutdown(descriptor, Int32(SHUT_RDWR))
+            closing(descriptor)
+        }
+    }
+
+    func closing(_ descriptor: Int32) {
+        #if canImport(Darwin)
+            _ = Darwin.close(descriptor)
+        #else
+            _ = Glibc.close(descriptor)
+        #endif
+    }
+#endif
