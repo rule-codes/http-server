@@ -25,6 +25,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/iso-9945", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9111", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-3986", branch: "main"),
@@ -36,6 +37,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/whatwg-fetch", branch: "main"),
         .package(url: "https://github.com/rule-codes/whatwg-html", branch: "main"),
         .package(url: "https://github.com/rule-codes/google-robots-meta-tag", branch: "main"),
+        .package(url: "https://github.com/rule-codes/terminal", branch: "main"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0"),
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.28.1"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
@@ -71,6 +73,12 @@ let package = Package(
             dependencies: [
                 .product(name: "Async Deadline", package: "async"),
                 .product(name: "Byte", package: "byte"),
+                .product(
+                    name: "ISO 9945 Kernel Terminal",
+                    package: "iso-9945",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux])
+                ),
+                .product(name: "Terminal", package: "terminal"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
                 .product(name: "Hummingbird", package: "hummingbird"),

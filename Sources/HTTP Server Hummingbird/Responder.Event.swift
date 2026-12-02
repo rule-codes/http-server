@@ -1,17 +1,13 @@
 #if Hummingbird
-    #if canImport(Darwin)
-        import Darwin
-    #elseif canImport(Glibc)
-        import Glibc
-    #elseif canImport(Musl)
-        import Musl
-    #endif
+    import Byte
+    import ISO_9945_Kernel_Terminal
+    import Terminal
 
     extension Responder {
         public enum Event: Sendable, Equatable {
             case started(host: String, port: Int)
-            case answered(method: String, path: String, status: Int, after: Duration)
-            case cut(method: String, path: String, after: Duration)
+            case answered(method: String, path: String, status: Int, after: Swift.Duration)
+            case cut(method: String, path: String, after: Swift.Duration)
             case stopped
         }
     }
@@ -26,7 +22,7 @@
             }
         }
 
-        static func milliseconds(_ duration: Duration) -> Int64 {
+        static func milliseconds(_ duration: Swift.Duration) -> Int64 {
             let (seconds, attoseconds) = duration.components
             return seconds * 1000 + attoseconds / 1_000_000_000_000_000
         }
@@ -34,7 +30,9 @@
 
     extension Responder {
         public static let standardError: @Sendable (Event) -> Void = { event in
-            _ = unsafe fputs("\(event)\n", stderr)
+            do throws(ISO.`9945`.Kernel.IO.Write.Error) {
+                try Terminal.Stream.stderr.write([Byte](utf8: "\(event)\n"))
+            } catch {}
         }
     }
 #endif
