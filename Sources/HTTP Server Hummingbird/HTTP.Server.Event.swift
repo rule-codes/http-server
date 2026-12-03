@@ -5,7 +5,8 @@
     import ISO_9945_Kernel_Terminal
     import Terminal
 
-    extension HTTP.Server.Responder {
+    extension HTTP.Server {
+        /// What a responder logs: one event per request, and when its server starts and stops.
         public enum Event: Sendable, Equatable {
             case started(host: String, port: Int)
             case answered(method: String, path: String, status: Int, after: Swift.Duration)
@@ -14,7 +15,7 @@
         }
     }
 
-    extension HTTP.Server.Responder.Event: CustomStringConvertible {
+    extension HTTP.Server.Event: CustomStringConvertible {
         public var description: String {
             switch self {
             case .started(let host, let port): "listening on \(host):\(port)"
@@ -31,7 +32,7 @@
     }
 
     extension HTTP.Server.Responder {
-        public static let standardError: @Sendable (Event) -> Void = { event in
+        public static let standardError: @Sendable (HTTP.Server.Event) -> Void = { event in
             do throws(ISO.`9945`.Kernel.IO.Write.Error) {
                 try Terminal.Stream.stderr.write([Byte](utf8: "\(event)\n"))
             } catch {}

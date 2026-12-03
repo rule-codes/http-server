@@ -1,14 +1,11 @@
 import CZlib
-public import HTTP
-public import HTTP_Server
 
-extension HTTP.Server {
-    public enum Gzip {}
-}
+/// Gzip at zlib's best compression, for the primary target's delivery.
+package enum Gzip {}
 
-extension HTTP.Server.Gzip {
+extension Gzip {
 
-    public static func compressed(_ bytes: [UInt8]) -> [UInt8] {
+    package static func compressed(_ bytes: [UInt8]) -> [UInt8] {
         var stream = unsafe z_stream()
         guard
             unsafe deflateInit2_(

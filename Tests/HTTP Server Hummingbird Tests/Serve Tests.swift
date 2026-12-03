@@ -9,11 +9,11 @@
     import Testing
 
     final class Events: Sendable {
-        let kept = Mutex<[HTTP.Server.Responder.Event]>([])
+        let kept = Mutex<[HTTP.Server.Event]>([])
 
-        var all: [HTTP.Server.Responder.Event] { kept.withLock { $0 } }
+        var all: [HTTP.Server.Event] { kept.withLock { $0 } }
 
-        func log(_ event: HTTP.Server.Responder.Event) {
+        func log(_ event: HTTP.Server.Event) {
             kept.withLock { $0.append(event) }
         }
 

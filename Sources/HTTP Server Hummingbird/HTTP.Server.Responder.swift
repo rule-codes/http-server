@@ -80,7 +80,7 @@
         }
 
         struct Received: Sendable {
-            let answer: Answer
+            let answer: HTTP.Server.Answer
             let body: RequestBody
         }
     }
@@ -121,7 +121,7 @@
             )
         }
 
-        init(_ response: IETF.RFC.`9110`.Message.Response<HTTP.Server.Responder.Chunks>, reading body: RequestBody) {
+        init(_ response: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>, reading body: RequestBody) {
             var headers = HTTPFields(response.headers)
             if headers[.cacheControl] == nil { headers[.cacheControl] = "no-store" }
             if let unbuffered = HTTPField.Name("X-Accel-Buffering") { headers[unbuffered] = "no" }

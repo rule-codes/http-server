@@ -13,12 +13,8 @@ let package = Package(
     ],
     products: [
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
-        .library(name: "HTTP Delivery", targets: ["HTTP Delivery"]),
-        .library(name: "HTTP Gzip", targets: ["HTTP Gzip"]),
-        .library(name: "HTTP Health", targets: ["HTTP Health"]),
         .library(name: "HTTP Server Hummingbird", targets: ["HTTP Server Hummingbird"]),
-        .library(name: "HTTP Site", targets: ["HTTP Site"]),
-        .library(name: "HTTP Site Test Support", targets: ["HTTP Site Test Support"]),
+        .library(name: "HTTP Server Test Support", targets: ["HTTP Server Test Support"]),
     ],
     traits: [
         .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response")
@@ -48,67 +44,18 @@ let package = Package(
     targets: [
         .systemLibrary(name: "Zlib Shims"),
         .target(
+            name: "HTTP Server Gzip",
+            dependencies: [
+                .target(name: "Zlib Shims")
+            ]
+        ),
+        .target(
             name: "HTTP Server",
             dependencies: [
-                .product(name: "HTTP", package: "http-router")
-            ]
-        ),
-        .target(
-            name: "HTTP Gzip",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "Zlib Shims"),
-            ]
-        ),
-        .target(
-            name: "HTTP Delivery",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "HTTP Gzip"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
-                .product(name: "RFC 9111", package: "ietf-rfc-9111"),
-            ]
-        ),
-        .target(
-            name: "HTTP Health",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
+                .target(name: "HTTP Server Gzip"),
                 .product(name: "Async Deadline", package: "async"),
                 .product(name: "Byte", package: "byte"),
-                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
-            ]
-        ),
-        .target(
-            name: "HTTP Server Hummingbird",
-            dependencies: [
-                .target(name: "HTTP Server"),
                 .product(name: "HTTP", package: "http-router"),
-                .product(name: "Async Deadline", package: "async"),
-                .product(name: "Byte", package: "byte"),
-                .product(
-                    name: "ISO 9945 Kernel Terminal",
-                    package: "iso-9945",
-                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux])
-                ),
-                .product(name: "Terminal", package: "terminal"),
-                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
-                .product(name: "HTTPTypes", package: "swift-http-types"),
-                .product(name: "Hummingbird", package: "hummingbird"),
-                .product(name: "Logging", package: "swift-log"),
-                .product(name: "NIOCore", package: "swift-nio"),
-            ]
-        ),
-        .target(
-            name: "HTTP Site",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "HTTP Delivery"),
-                .product(name: "Byte", package: "byte"),
                 .product(name: "RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "RFC 6797", package: "ietf-rfc-6797"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
@@ -123,61 +70,58 @@ let package = Package(
             ]
         ),
         .target(
-            name: "HTTP Site Test Support",
+            name: "HTTP Server Hummingbird",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "HTTP Site"),
+                .product(name: "Async Deadline", package: "async"),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "HTTP", package: "http-router"),
+                .product(
+                    name: "ISO 9945 Kernel Terminal",
+                    package: "iso-9945",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux])
+                ),
+                .product(name: "Terminal", package: "terminal"),
+                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "HTTPTypes", package: "swift-http-types"),
+                .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "Logging", package: "swift-log"),
+                .product(name: "NIOCore", package: "swift-nio"),
+            ]
+        ),
+        .target(
+            name: "HTTP Server Test Support",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "HTTP", package: "http-router"),
                 .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
             ]
         ),
         .testTarget(
-            name: "HTTP Site Tests",
+            name: "HTTP Server Tests",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "HTTP Delivery"),
-                .target(name: "HTTP Site"),
-                .target(name: "HTTP Site Test Support"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "RFC 3986", package: "ietf-rfc-3986"),
-                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
-                .product(name: "W3C CSP3", package: "w3c-csp3"),
-                .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
-                .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
-            ]
-        ),
-        .testTarget(
-            name: "HTTP Delivery Tests",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "HTTP Delivery"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
-            ]
-        ),
-        .testTarget(
-            name: "HTTP Health Tests",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
-                .target(name: "HTTP Health"),
+                .target(name: "HTTP Server Test Support"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "HTTP", package: "http-router"),
+                .product(name: "RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
+                .product(name: "W3C CSP3", package: "w3c-csp3"),
+                .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
             ]
         ),
         .testTarget(
             name: "HTTP Server Hummingbird Tests",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Server Hummingbird"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "HTTP", package: "http-router"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
                 .product(name: "Hummingbird", package: "hummingbird"),

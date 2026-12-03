@@ -1,0 +1,24 @@
+public import Byte
+public import HTTP
+public import RFC_9110
+
+extension HTTP.Server {
+    /// A fixed file the site serves at one path: a stylesheet, an icon, a picture.
+    public struct Asset: Sendable {
+        public let path: String
+
+        public let type: IETF.RFC.`9110`.MediaType
+
+        public let content: [Byte]
+
+        /// True when the path names the content, as a fingerprint does: the answer is then kept for a year.
+        public let lasting: Bool
+
+        public init(path: String, type: IETF.RFC.`9110`.MediaType, content: [Byte], lasting: Bool = false) {
+            self.path = path
+            self.type = type
+            self.content = content
+            self.lasting = lasting
+        }
+    }
+}

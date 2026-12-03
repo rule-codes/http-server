@@ -1,7 +1,6 @@
 import Async_Deadline
 public import Byte
 public import HTTP
-public import HTTP_Server
 public import RFC_9110
 
 extension HTTP.Server {
@@ -11,21 +10,6 @@ extension HTTP.Server {
         public init(_ probes: [Probe]) {
             self.probes = probes
         }
-    }
-}
-
-extension HTTP.Server.Health {
-    public struct Probe: Sendable {
-        public let deadline: Duration
-
-        public let check: @Sendable () async -> Bool
-
-        public init(deadline: Duration = Probe.deadline, check: @escaping @Sendable () async -> Bool) {
-            self.deadline = deadline
-            self.check = check
-        }
-
-        public static let deadline: Duration = .seconds(5)
     }
 }
 

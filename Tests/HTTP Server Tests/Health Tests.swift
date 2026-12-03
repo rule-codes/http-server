@@ -1,7 +1,6 @@
 import Async_Promise
 import Byte
 import HTTP
-import HTTP_Health
 import HTTP_Server
 import RFC_9110
 import Synchronization
@@ -12,8 +11,8 @@ import Testing
         IETF.RFC.`9110`.Message.Request(method: method, target: IETF.RFC.`9110`.Target(unchecked: path))
     }
 
-    func passing(_ passing: Bool) -> HTTP.Server.Health.Probe {
-        HTTP.Server.Health.Probe { passing }
+    func passing(_ passing: Bool) -> HTTP.Server.Probe {
+        HTTP.Server.Probe { passing }
     }
 
     @Test
@@ -32,7 +31,7 @@ import Testing
     @Test
     func `a probe that hangs, ignoring cancellation, gives 503 at its deadline`() async throws {
         let release = Async.Gate()
-        let hanging = HTTP.Server.Health.Probe(deadline: .milliseconds(100)) {
+        let hanging = HTTP.Server.Probe(deadline: .milliseconds(100)) {
             await release.wait()
             return true
         }
@@ -47,7 +46,7 @@ import Testing
     @Test
     func `the liveness path answers 200 and touches no probe`() async throws {
         let touched = Touched()
-        let probe = HTTP.Server.Health.Probe {
+        let probe = HTTP.Server.Probe {
             touched.flag.store(true, ordering: .sequentiallyConsistent)
             return false
         }

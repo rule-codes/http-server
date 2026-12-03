@@ -1,8 +1,7 @@
 public import HTTP
-public import HTTP_Server
 public import RFC_3986
 
-extension HTTP.Server.Site {
+extension HTTP.Server {
     /// Where a request's host sits under a site's domain: at the domain itself, or at one label in front of it.
     /// `localhost` stands in for the domain, so the same names work on a developer's machine.
     public enum Place: Sendable, Hashable {
@@ -15,7 +14,7 @@ extension HTTP.Server.Site {
     }
 }
 
-extension HTTP.Server.Site.Place {
+extension HTTP.Server.Place {
     /// The place of `host` under `domain`, or nil when the host is not under it. With `first`, the host must begin
     /// with that label, and the place is read after it.
     public init?(host: IETF.RFC.`3986`.URI.Host, domain: String, first: String? = nil) {

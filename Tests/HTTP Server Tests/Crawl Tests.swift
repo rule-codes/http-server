@@ -1,9 +1,7 @@
 import Byte
 import HTTP
-import HTTP_Delivery
 import HTTP_Server
-import HTTP_Site
-import HTTP_Site_Test_Support
+import HTTP_Server_Test_Support
 import RFC_9110
 import Testing
 
@@ -49,7 +47,7 @@ struct `Crawl Tests` {
 
     @Test
     func `a crawl reaches the start, the sitemap and every link, and keeps robots.txt`() async {
-        let crawl = await HTTP.Server.Site.Crawl(origin: Self.origin) { Self.site($0) }
+        let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         #expect(Set(crawl.pages.keys) == ["/", "/nl", "/private", "/hidden", "/api", "/gone", "/moved"])
         #expect(crawl.sitemap == ["\(Self.origin)", "\(Self.origin)/nl", "\(Self.origin)/private"])
         #expect(crawl.open("/") && !crawl.open("/private/a"))
@@ -58,7 +56,7 @@ struct `Crawl Tests` {
 
     @Test
     func `each law names the page that breaks it`() async {
-        let crawl = await HTTP.Server.Site.Crawl(origin: Self.origin) { Self.site($0) }
+        let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         let found = Set(crawl.violations().map { "\($0.path) \($0.law)" })
         let expected: Set<String> = [
             "/ links",  // /gone answers 404 and /moved answers 308
