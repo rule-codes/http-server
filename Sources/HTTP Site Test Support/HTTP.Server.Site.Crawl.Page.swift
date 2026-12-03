@@ -1,8 +1,10 @@
 public import Byte
+public import HTTP
+public import HTTP_Server
 public import HTTP_Site
 public import RFC_9110
 
-extension Site.Crawl {
+extension HTTP.Server.Site.Crawl {
     /// One answer the crawler fetched, with the tags of its HTML.
     public struct Page: Sendable {
         public let path: String

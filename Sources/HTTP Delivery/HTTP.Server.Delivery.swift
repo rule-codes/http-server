@@ -1,19 +1,23 @@
 import Byte
+public import HTTP
 import HTTP_Gzip
+public import HTTP_Server
 import RFC_9110
 import RFC_9111
 import Synchronization
 
-public enum Delivery {}
+extension HTTP.Server {
+    public enum Delivery {}
+}
 
-extension Delivery {
+extension HTTP.Server.Delivery {
 
     public static let smallest = 1024
 
     public static let capacity = 256
 }
 
-extension Delivery {
+extension HTTP.Server.Delivery {
 
     static let kept = Mutex<[String: [Byte]]>([:])
 

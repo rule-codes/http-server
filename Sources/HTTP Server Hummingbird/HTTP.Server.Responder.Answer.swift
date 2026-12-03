@@ -1,8 +1,10 @@
 #if Hummingbird
     public import Byte
+    public import HTTP
+    public import HTTP_Server
     public import RFC_9110
 
-    extension Responder {
+    extension HTTP.Server.Responder {
         public typealias Chunks = any AsyncSequence<[Byte], Never> & Sendable
 
         public enum Answer: Sendable {

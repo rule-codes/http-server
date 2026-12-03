@@ -1,16 +1,20 @@
 import Async_Deadline
 public import Byte
+public import HTTP
+public import HTTP_Server
 public import RFC_9110
 
-public struct Health: Sendable {
-    public let probes: [Probe]
+extension HTTP.Server {
+    public struct Health: Sendable {
+        public let probes: [Probe]
 
-    public init(_ probes: [Probe]) {
-        self.probes = probes
+        public init(_ probes: [Probe]) {
+            self.probes = probes
+        }
     }
 }
 
-extension Health {
+extension HTTP.Server.Health {
     public struct Probe: Sendable {
         public let deadline: Duration
 
@@ -25,7 +29,7 @@ extension Health {
     }
 }
 
-extension Health {
+extension HTTP.Server.Health {
     public static let path = "/health"
 
     public static let live = "/health/live"

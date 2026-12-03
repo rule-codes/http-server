@@ -1,7 +1,9 @@
-import RFC_9110
+public import HTTP
+public import HTTP_Server
 public import HTTP_Site
+import RFC_9110
 
-extension Site.Crawl {
+extension HTTP.Server.Site.Crawl {
     /// One way a crawled site breaks a law every site keeps.
     public struct Violation: Sendable, Hashable, CustomStringConvertible {
         public let path: String

@@ -1,10 +1,12 @@
 import Byte
+import HTTP
 import HTTP_Delivery
+import HTTP_Server
 import HTTP_Site
+import IETF_RFC_7034
 import RFC_3986
 import RFC_9110
 import Testing
-import IETF_RFC_7034
 import W3C_CSP3
 import WHATWG_HTML_Cross_Origin_Opener_Policy
 
@@ -25,7 +27,7 @@ struct `Site Tests` {
     func `the security fields replace fields of the same name and leave out what the site does not want`() {
         var answer = Answer(text: "hi")
         answer.headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "Referrer-Policy"), value: IETF.RFC.`9110`.Field.Value(unchecked: "unsafe-url")))
-        answer.secure(Site.Security(content: Self.policy))
+        answer.secure(HTTP.Server.Site.Security(content: Self.policy))
         #expect(field(answer, "Strict-Transport-Security") == ["max-age=31536000"])
         #expect(field(answer, "X-Content-Type-Options") == ["nosniff"])
         #expect(field(answer, "Referrer-Policy") == ["strict-origin-when-cross-origin"])
@@ -37,7 +39,7 @@ struct `Site Tests` {
     @Test
     func `a site on plain HTTP sends no Strict-Transport-Security`() {
         var answer = Answer(text: "hi")
-        answer.secure(Site.Security(transport: nil, content: Self.policy, framing: .deny, opener: .init(.sameOrigin)))
+        answer.secure(HTTP.Server.Site.Security(transport: nil, content: Self.policy, framing: .deny, opener: .init(.sameOrigin)))
         #expect(field(answer, "Strict-Transport-Security").isEmpty)
         #expect(field(answer, "X-Frame-Options") == ["DENY"])
         #expect(field(answer, "Cross-Origin-Opener-Policy") == ["same-origin"])
@@ -74,9 +76,9 @@ struct `Site Tests` {
     @Test
     func `an asset answers its path, and an old fingerprint of it answers 404`() throws {
         let type = IETF.RFC.`9110`.MediaType("text", "css")
-        let assets = Site.Assets(
-            [Site.Asset(path: "/style.abc.css", type: type, content: [Byte](utf8: "a{}"), lasting: true), Site.Asset(path: "/icon.png", type: type, content: [])],
-            families: [Site.Family(prefix: "/style.", suffix: ".css")]
+        let assets = HTTP.Server.Site.Assets(
+            [HTTP.Server.Site.Asset(path: "/style.abc.css", type: type, content: [Byte](utf8: "a{}"), lasting: true), HTTP.Server.Site.Asset(path: "/icon.png", type: type, content: [])],
+            families: [HTTP.Server.Site.Family(prefix: "/style.", suffix: ".css")]
         )
         let current = try #require(assets.answer("/style.abc.css"))
         #expect(current.status == .ok && current.content == [Byte](utf8: "a{}"))
@@ -88,7 +90,7 @@ struct `Site Tests` {
 
     @Test
     func `the www name and each alias move permanently to the same target on the canonical host`() throws {
-        let canonical = try #require(Site.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law/"), aliases: ["Rule-Law.nl"]))
+        let canonical = try #require(HTTP.Server.Site.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law/"), aliases: ["Rule-Law.nl"]))
         func asked(_ host: String) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
             var request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: .origin(path: try! .init("/a"), query: try! .init("b=1")))
             request.headers.append(IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: host)))
@@ -106,9 +108,9 @@ struct `Site Tests` {
     @Test
     func `the client is the last address the proxy added`() {
         var headers: IETF.RFC.`9110`.Message.Headers = []
-        #expect(Site.client(headers) == nil)
+        #expect(HTTP.Server.Site.client(headers) == nil)
         headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For"), value: IETF.RFC.`9110`.Field.Value(unchecked: "1.1.1.1, 2.2.2.2")))
         headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For"), value: IETF.RFC.`9110`.Field.Value(unchecked: "3.3.3.3,\t 4.4.4.4")))
-        #expect(Site.client(headers) == "4.4.4.4")
+        #expect(HTTP.Server.Site.client(headers) == "4.4.4.4")
     }
 }

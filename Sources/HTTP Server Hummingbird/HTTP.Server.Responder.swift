@@ -1,46 +1,50 @@
 #if Hummingbird
     import Async_Deadline
     public import Byte
+    public import HTTP
     import HTTPTypes
+    public import HTTP_Server
     public import Hummingbird
     public import RFC_9110
 
-    public struct Responder: Sendable {
-        public let limit: @Sendable (IETF.RFC.`9110`.MediaType?) -> Int
+    extension HTTP.Server {
+        public struct Responder: Sendable {
+            public let limit: @Sendable (IETF.RFC.`9110`.MediaType?) -> Int
 
-        public let deadline: Duration
+            public let deadline: Duration
 
-        public let answer: @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
+            public let answer: @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
 
-        public let log: @Sendable (Event) -> Void
+            public let log: @Sendable (Event) -> Void
 
-        public init(
-            limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
-            deadline: Duration = Responder.deadline,
-            log: @escaping @Sendable (Event) -> Void = Responder.standardError,
-            answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
-        ) {
-            self.limit = limit
-            self.deadline = deadline
-            self.log = log
-            self.answer = answer
-        }
+            public init(
+                limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
+                deadline: Duration = Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = Responder.standardError,
+                answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
+            ) {
+                self.limit = limit
+                self.deadline = deadline
+                self.log = log
+                self.answer = answer
+            }
 
-        public init(
-            limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
-            deadline: Duration = Responder.deadline,
-            log: @escaping @Sendable (Event) -> Void = Responder.standardError,
-            answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
-        ) {
-            self.init(limit: limit, deadline: deadline, log: log) { request in .whole(await answer(request)) }
+            public init(
+                limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
+                deadline: Duration = Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = Responder.standardError,
+                answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
+            ) {
+                self.init(limit: limit, deadline: deadline, log: log) { request in .whole(await answer(request)) }
+            }
         }
     }
 
-    extension Responder {
+    extension HTTP.Server.Responder {
         public static let deadline: Duration = .seconds(30)
     }
 
-    extension Responder {
+    extension HTTP.Server.Responder {
         func receive(_ request: Request) async -> Received {
             var request = request
             var fields: [IETF.RFC.`9110`.Field] = []
@@ -81,7 +85,7 @@
         }
     }
 
-    extension Responder: HTTPResponder {
+    extension HTTP.Server.Responder: HTTPResponder {
         public typealias Context = BasicRequestContext
 
         public func respond(to request: Request, context: BasicRequestContext) async -> Response {

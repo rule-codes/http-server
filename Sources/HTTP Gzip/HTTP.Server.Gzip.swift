@@ -1,8 +1,12 @@
 import CZlib
+public import HTTP
+public import HTTP_Server
 
-public enum Gzip {}
+extension HTTP.Server {
+    public enum Gzip {}
+}
 
-extension Gzip {
+extension HTTP.Server.Gzip {
 
     public static func compressed(_ bytes: [UInt8]) -> [UInt8] {
         var stream = unsafe z_stream()

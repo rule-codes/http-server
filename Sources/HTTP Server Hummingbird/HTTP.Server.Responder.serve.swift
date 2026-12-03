@@ -1,10 +1,12 @@
 #if Hummingbird
+    public import HTTP
+    public import HTTP_Server
     import Hummingbird
     import Logging
     import NIOCore
     import Synchronization
 
-    extension Responder {
+    extension HTTP.Server.Responder {
         public func serve(host: String, port: Int) async throws(Error) {
             let running = Running()
             var logger = Logger(label: "HTTP Server Hummingbird")
@@ -36,7 +38,7 @@
         }
     }
 
-    extension Responder {
+    extension HTTP.Server.Responder {
         final class Running: Sendable {
             let flag = Atomic<Bool>(false)
         }

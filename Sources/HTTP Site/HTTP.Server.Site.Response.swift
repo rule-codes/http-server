@@ -1,5 +1,7 @@
 public import Byte
 import Google_Robots_Meta_Tag
+public import HTTP
+public import HTTP_Server
 public import RFC_9110
 public import RFC_9111
 
@@ -64,7 +66,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     }
 }
 
-extension Site {
+extension HTTP.Server.Site {
     static let robots = IETF.RFC.`9110`.Field.Name(unchecked: Google.Robots.Meta.Tag.header)
 
     static let noindex = Google.Robots.Meta.Tag([.noindex]).description

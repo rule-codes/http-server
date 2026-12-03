@@ -1,9 +1,11 @@
 public import Byte
+public import HTTP
+public import HTTP_Server
 public import HTTP_Site
 public import IETF_RFC_9309
 public import RFC_9110
 
-extension Site {
+extension HTTP.Server.Site {
     /// Every page a crawler reaches on a site from its start paths, its sitemap and its links, as a search engine
     /// would see them. The site is asked in process, path by path.
     public struct Crawl: Sendable {

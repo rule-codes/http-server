@@ -1,17 +1,19 @@
 #if Hummingbird
     import Async_Promise
     import Byte
+    import HTTP
+    import HTTP_Server
     import HTTP_Server_Hummingbird
     import RFC_9110
     import Synchronization
     import Testing
 
     final class Events: Sendable {
-        let kept = Mutex<[Responder.Event]>([])
+        let kept = Mutex<[HTTP.Server.Responder.Event]>([])
 
-        var all: [Responder.Event] { kept.withLock { $0 } }
+        var all: [HTTP.Server.Responder.Event] { kept.withLock { $0 } }
 
-        func log(_ event: Responder.Event) {
+        func log(_ event: HTTP.Server.Responder.Event) {
             kept.withLock { $0.append(event) }
         }
 
@@ -38,7 +40,7 @@
         @Test
         func `serve listens on the port it reports, answers, logs the path without its query, and stops when cancelled`() async throws {
             let events = Events()
-            let responder = Responder(limit: { _ in 64 }, log: events.log) { request in plain("hello \(request.target.reference ?? "")") }
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log) { request in plain("hello \(request.target.reference ?? "")") }
             let server = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
             let port = try await events.port()
             let socket = try #require(Socket(port: port))
@@ -56,12 +58,12 @@
         @Test
         func `a port another server holds is refused as unbound`() async throws {
             let events = Events()
-            let responder = Responder(limit: { _ in 64 }, log: events.log) { _ in plain("first") }
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log) { _ in plain("first") }
             let first = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
             defer { first.cancel() }
             let port = try await events.port()
-            let second = Responder(limit: { _ in 64 }, log: { _ in }) { _ in plain("second") }
-            do throws(Responder.Error) {
+            let second = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }) { _ in plain("second") }
+            do throws(HTTP.Server.Responder.Error) {
                 try await second.serve(host: "127.0.0.1", port: port)
                 Issue.record("a second server listened on a held port")
             } catch {
@@ -76,7 +78,7 @@
         func `an answer over the time limit is cut off with 503 and logged, though it ignores cancellation`() async throws {
             let events = Events()
             let release = Async.Gate()
-            let responder = Responder(limit: { _ in 64 }, deadline: .milliseconds(200), log: events.log) { _ in
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, deadline: .milliseconds(200), log: events.log) { _ in
                 await release.wait()
                 return plain("late")
             }
@@ -101,7 +103,7 @@
         func `a streamed answer is written chunk by chunk, unbuffered, and outlives the time limit`() async throws {
             let events = Events()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
-            let responder = Responder(limit: { _ in 64 }, deadline: .milliseconds(200), log: events.log) { _ in
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, deadline: .milliseconds(200), log: events.log) { _ in
                 .streamed(
                     IETF.RFC.`9110`.Message.Response(
                         status: .ok,
@@ -137,7 +139,7 @@
             let ended = Async.Gate()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
             continuation.onTermination = { _ in ended.open() }
-            let responder = Responder(limit: { _ in 64 }, log: events.log) { _ in
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log) { _ in
                 .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks))
             }
             let server = Task { try await responder.serve(host: "127.0.0.1", port: 0) }

@@ -1,8 +1,10 @@
 public import Byte
+public import HTTP
+public import HTTP_Server
 public import RFC_3986
 public import RFC_9110
 
-extension Site {
+extension HTTP.Server.Site {
     /// The site's one host. A request for its `www.` name or for an alias, or an alias's `www.` name, moves
     /// permanently to the same target on the canonical origin.
     public struct Canonical: Sendable {

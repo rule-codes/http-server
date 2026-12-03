@@ -12,6 +12,7 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
+        .library(name: "HTTP Server", targets: ["HTTP Server"]),
         .library(name: "HTTP Delivery", targets: ["HTTP Delivery"]),
         .library(name: "HTTP Gzip", targets: ["HTTP Gzip"]),
         .library(name: "HTTP Health", targets: ["HTTP Health"]),
@@ -25,6 +26,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/http-router", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9111", branch: "main", traits: ["Coder"]),
@@ -46,14 +48,24 @@ let package = Package(
     targets: [
         .systemLibrary(name: "Zlib Shims"),
         .target(
+            name: "HTTP Server",
+            dependencies: [
+                .product(name: "HTTP", package: "http-router")
+            ]
+        ),
+        .target(
             name: "HTTP Gzip",
             dependencies: [
-                .target(name: "Zlib Shims")
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
+                .target(name: "Zlib Shims"),
             ]
         ),
         .target(
             name: "HTTP Delivery",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Gzip"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
@@ -63,6 +75,8 @@ let package = Package(
         .target(
             name: "HTTP Health",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .product(name: "Async Deadline", package: "async"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
@@ -71,6 +85,8 @@ let package = Package(
         .target(
             name: "HTTP Server Hummingbird",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .product(name: "Async Deadline", package: "async"),
                 .product(name: "Byte", package: "byte"),
                 .product(
@@ -89,6 +105,8 @@ let package = Package(
         .target(
             name: "HTTP Site",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Delivery"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "RFC 3986", package: "ietf-rfc-3986"),
@@ -107,6 +125,8 @@ let package = Package(
         .target(
             name: "HTTP Site Test Support",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Site"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
@@ -116,6 +136,8 @@ let package = Package(
         .testTarget(
             name: "HTTP Site Tests",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Delivery"),
                 .target(name: "HTTP Site"),
                 .target(name: "HTTP Site Test Support"),
@@ -130,6 +152,8 @@ let package = Package(
         .testTarget(
             name: "HTTP Delivery Tests",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Delivery"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "RFC 9110", package: "ietf-rfc-9110"),
@@ -138,6 +162,8 @@ let package = Package(
         .testTarget(
             name: "HTTP Health Tests",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Health"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),
@@ -147,6 +173,8 @@ let package = Package(
         .testTarget(
             name: "HTTP Server Hummingbird Tests",
             dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "HTTP", package: "http-router"),
                 .target(name: "HTTP Server Hummingbird"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),

@@ -1,11 +1,13 @@
+import HTTP
+import HTTP_Server
 import HTTP_Site
 import RFC_3986
 import Testing
 
 @Suite
 struct `Place Tests` {
-    static func place(_ name: String, first: String? = nil) -> Site.Place? {
-        Site.Place(host: .registeredName(name), domain: "example.com", first: first)
+    static func place(_ name: String, first: String? = nil) -> HTTP.Server.Site.Place? {
+        HTTP.Server.Site.Place(host: .registeredName(name), domain: "example.com", first: first)
     }
 
     @Test
@@ -24,7 +26,7 @@ struct `Place Tests` {
         #expect(Self.place("a.nl.example.com") == nil)
         #expect(Self.place(".example.com") == nil)
         let address = try #require(try? IETF.RFC.`3986`.URI.Host("127.0.0.1"))
-        #expect(Site.Place(host: address, domain: "example.com") == nil)
+        #expect(HTTP.Server.Site.Place(host: address, domain: "example.com") == nil)
     }
 
     @Test

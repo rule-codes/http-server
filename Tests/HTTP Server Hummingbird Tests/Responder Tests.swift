@@ -1,6 +1,8 @@
 #if Hummingbird
     import Byte
+    import HTTP
     import HTTPTypes
+    import HTTP_Server
     import HTTP_Server_Hummingbird
     import Hummingbird
     import HummingbirdTesting
@@ -9,7 +11,7 @@
 
     @Suite
     struct `Responder Tests` {
-        static let responder = Responder(
+        static let responder = HTTP.Server.Responder(
             limit: { _ in 8 },
             answer: { request in
                 let host = request.headers[.host].first?.rawValue ?? ""

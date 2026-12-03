@@ -1,8 +1,10 @@
 public import Byte
+public import HTTP
 import HTTP_Delivery
+public import HTTP_Server
 public import RFC_9110
 
-extension Site {
+extension HTTP.Server.Site {
     /// A fixed file the site serves at one path: a stylesheet, an icon, a picture.
     public struct Asset: Sendable {
         public let path: String
