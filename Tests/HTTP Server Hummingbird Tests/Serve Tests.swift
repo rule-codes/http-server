@@ -4,6 +4,7 @@
     import HTTP
     import HTTP_Server
     import HTTP_Server_Hummingbird
+    import RFC_3986
     import RFC_9110
     import Synchronization
     import Testing
@@ -17,15 +18,19 @@
             kept.withLock { $0.append(event) }
         }
 
-        func port() async throws -> Int {
+        func port() async throws(Unstarted) -> Int {
             for _ in 0..<500 {
                 for case .started(_, let port) in all { return port }
-                try await Task.sleep(for: .milliseconds(10))
+                do {
+                    try await Task.sleep(for: .milliseconds(10))
+                } catch {
+                    throw Unstarted()
+                }
             }
             throw Unstarted()
         }
 
-        struct Unstarted: Error {}
+        struct Unstarted: Swift.Error {}
     }
 
     func plain(_ text: String) -> IETF.RFC.`9110`.Message.Response<[Byte]> {
@@ -40,8 +45,8 @@
         @Test
         func `serve listens on the port it reports, answers, logs the path without its query, and stops when cancelled`() async throws {
             let events = Events()
-            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log) { request in plain("hello \(request.target.reference ?? "")") }
-            let server = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in plain("hello \(request.target.reference ?? "")") })
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
             let port = try await events.port()
             let socket = try #require(Socket(port: port))
             socket.send("GET /apps?token=secret HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -58,13 +63,13 @@
         @Test
         func `a port another server holds is refused as unbound`() async throws {
             let events = Events()
-            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log) { _ in plain("first") }
-            let first = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })
+            let first = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
             defer { first.cancel() }
             let port = try await events.port()
-            let second = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }) { _ in plain("second") }
+            let second = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }, answer: { _ in plain("second") })
             do throws(HTTP.Server.Responder.Error) {
-                try await second.serve(host: "127.0.0.1", port: port)
+                try await second.serve(host: "127.0.0.1", port: .init(UInt16(port)))
                 Issue.record("a second server listened on a held port")
             } catch {
                 guard case .unbound(_, port, _) = error else {
@@ -78,11 +83,16 @@
         func `an answer over the time limit is cut off with 503 and logged, though it ignores cancellation`() async throws {
             let events = Events()
             let release = Async.Gate()
-            let responder = HTTP.Server.Responder(limit: { _ in 64 }, deadline: .milliseconds(200), log: events.log) { _ in
-                await release.wait()
-                return plain("late")
-            }
-            let server = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                deadline: .milliseconds(200),
+                log: events.log,
+                answer: { _ in
+                    await release.wait()
+                    return plain("late")
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
             defer {
                 release.open()
                 server.cancel()
@@ -103,16 +113,21 @@
         func `a streamed answer is written chunk by chunk, unbuffered, and outlives the time limit`() async throws {
             let events = Events()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
-            let responder = HTTP.Server.Responder(limit: { _ in 64 }, deadline: .milliseconds(200), log: events.log) { _ in
-                .streamed(
-                    IETF.RFC.`9110`.Message.Response(
-                        status: .ok,
-                        headers: [IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: "text/event-stream"))],
-                        content: chunks
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                deadline: .milliseconds(200),
+                log: events.log,
+                answer: { _ in
+                    .streamed(
+                        IETF.RFC.`9110`.Message.Response(
+                            status: .ok,
+                            headers: [IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: "text/event-stream"))],
+                            content: chunks
+                        )
                     )
-                )
-            }
-            let server = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
             defer { server.cancel() }
             let port = try await events.port()
             let socket = try #require(Socket(port: port))
@@ -139,10 +154,14 @@
             let ended = Async.Gate()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
             continuation.onTermination = { _ in ended.open() }
-            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log) { _ in
-                .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks))
-            }
-            let server = Task { try await responder.serve(host: "127.0.0.1", port: 0) }
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in
+                    .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks))
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
             defer { server.cancel() }
             let port = try await events.port()
             let socket = try #require(Socket(port: port))

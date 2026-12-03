@@ -11,7 +11,9 @@ extension HTTP.Server {
             self.deadline = deadline
             self.check = check
         }
-
-        public static let deadline: Duration = .seconds(5)
     }
+}
+
+extension HTTP.Server.Probe {
+    public static let deadline: Duration = .seconds(5)
 }

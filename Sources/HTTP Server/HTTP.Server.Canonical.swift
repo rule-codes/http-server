@@ -20,17 +20,19 @@ extension HTTP.Server {
             self.base = base
             self.moved = Set(["www." + domain] + aliases.map { $0.lowercased() }.flatMap { [$0, "www." + $0] })
         }
+    }
+}
 
-        /// The move, when the request's Host names a host that moves.
-        public func answer<Asked>(_ request: IETF.RFC.`9110`.Message.Request<Asked>) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
-            guard let host = request.headers[.host].first.map({ HTTP.Server.name(ofHost: $0.rawValue) }), moved.contains(host) else {
-                return nil
-            }
-            var answer = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .movedPermanently, headers: [], content: [])
-            answer.headers.append(
-                IETF.RFC.`9110`.Field(name: .location, value: IETF.RFC.`9110`.Field.Value(unchecked: base + (request.target.reference ?? "/")))
-            )
-            return answer
+extension HTTP.Server.Canonical {
+    /// The move, when the request's Host names a host that moves.
+    public func answer<Asked>(_ request: IETF.RFC.`9110`.Message.Request<Asked>) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
+        guard let host = request.headers[.host].first.map({ HTTP.Server.name(ofHost: $0.text) }), moved.contains(host) else {
+            return nil
         }
+        var answer = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .movedPermanently, headers: [], content: [])
+        answer.headers.append(
+            IETF.RFC.`9110`.Field(name: .location, value: IETF.RFC.`9110`.Field.Value(unchecked: base + (request.target.reference ?? "/")))
+        )
+        return answer
     }
 }

@@ -5,7 +5,11 @@
     import HTTPTypes
     public import HTTP_Server
     public import Hummingbird
+    import Logging
+    import NIOCore
+    public import RFC_3986
     public import RFC_9110
+    import Synchronization
 
     extension HTTP.Server {
         public struct Responder: Sendable {
@@ -20,7 +24,7 @@
             public init(
                 limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
                 deadline: Duration = HTTP.Server.Responder.deadline,
-                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.standardError,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.stderr,
                 answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
             ) {
                 self.limit = limit
@@ -32,7 +36,7 @@
             public init(
                 limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
                 deadline: Duration = HTTP.Server.Responder.deadline,
-                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.standardError,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.stderr,
                 answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
             ) {
                 self.init(limit: limit, deadline: deadline, log: log) { request in .whole(await answer(request)) }
@@ -78,11 +82,6 @@
             )
             return Received(answer: answered, body: request.body)
         }
-
-        struct Received: Sendable {
-            let answer: HTTP.Server.Answer
-            let body: RequestBody
-        }
     }
 
     extension HTTP.Server.Responder: HTTPResponder {
@@ -104,6 +103,7 @@
             case .whole(let whole):
                 log(.answered(method: method, path: path, status: whole.status.code, after: clock.now - started))
                 return Response(whole)
+
             case .streamed(let streamed):
                 log(.answered(method: method, path: path, status: streamed.status.code, after: clock.now - started))
                 return Response(streamed, reading: received.body)
@@ -154,6 +154,40 @@
                 guard let name = HTTPField.Name(field.name.description) else { continue }
                 append(HTTPField(name: name, value: field.value.description))
             }
+        }
+    }
+
+    extension HTTP.Server.Responder {
+        // swift-linter:disable:next raw concept
+        // REASON: a bind address for Hummingbird's hostname, a name or an IP literal, not a URI's host
+        public func serve(host: String, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
+            let running = Running()
+            var logger = Logger(label: "HTTP Server Hummingbird")
+            logger.logLevel = .error
+            let application = Application(
+                responder: self,
+                configuration: ApplicationConfiguration(address: .hostname(host, port: Int(port.value))),
+                onServerRunning: { [log] channel in
+                    running.flag.store(true, ordering: .sequentiallyConsistent)
+                    log(.started(host: host, port: channel.localAddress?.port ?? Int(port.value)))
+                },
+                logger: logger
+            )
+            // swift-linter:disable:next do throws for typed catch
+            // REASON: Application.runService throws untyped
+            do {
+                try await application.runService()
+            } catch {
+                if Task.isCancelled, running.flag.load(ordering: .sequentiallyConsistent) {
+                    log(.stopped)
+                    return
+                }
+                guard running.flag.load(ordering: .sequentiallyConsistent) else {
+                    throw .unbound(host: host, port: Int(port.value), reason: "\(error)")
+                }
+                throw .failed("\(error)")
+            }
+            log(.stopped)
         }
     }
 #endif

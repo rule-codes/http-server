@@ -108,14 +108,14 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     /// False when the answer carries `X-Robots-Tag: noindex`.
     public var isIndexed: Bool {
         !headers[HTTP.Server.robots].contains { value in
-            value.rawValue.split(separator: ",").contains { $0.trimmingPrefix(" ") == "noindex" }
+            value.text.split(separator: ",").contains { $0.trimmingPrefix(" ") == "noindex" }
         }
     }
 
     /// Asks search engines not to index a page or a JSON document. Other answers are left as they are, since only
     /// those two are ever listed.
     public mutating func unindex() {
-        guard isIndexed, let type = headers[.contentType].first.flatMap({ IETF.RFC.`9110`.MediaType(parsing: $0.rawValue) }),
+        guard isIndexed, let type = headers[.contentType].first.flatMap({ IETF.RFC.`9110`.MediaType(parsing: $0.text) }),
             HTTP.Server.isListable(type)
         else { return }
         headers.append(IETF.RFC.`9110`.Field(name: HTTP.Server.robots, value: IETF.RFC.`9110`.Field.Value(unchecked: HTTP.Server.noindex)))

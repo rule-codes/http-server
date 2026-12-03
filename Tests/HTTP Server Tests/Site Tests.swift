@@ -37,7 +37,7 @@ struct `Site Tests` {
     @Test
     func `a site on plain HTTP sends no Strict-Transport-Security`() {
         var answer = Answer(text: "hi")
-        answer.secure(HTTP.Server.Security(transport: nil, content: Self.policy, framing: .deny, opener: .init(.sameOrigin)))
+        answer.secure(HTTP.Server.Security(transport: nil, content: Self.policy, opener: .init(.sameOrigin), framing: .deny))
         #expect(field(answer, "Strict-Transport-Security").isEmpty)
         #expect(field(answer, "X-Frame-Options") == ["DENY"])
         #expect(field(answer, "Cross-Origin-Opener-Policy") == ["same-origin"])
@@ -89,18 +89,18 @@ struct `Site Tests` {
     @Test
     func `the www name and each alias move permanently to the same target on the canonical host`() throws {
         let canonical = try #require(HTTP.Server.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law/"), aliases: ["Rule-Law.nl"]))
-        func asked(_ host: String) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
-            var request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: .origin(path: try! .init("/a"), query: try! .init("b=1")))
+        func asked(_ host: String) throws -> IETF.RFC.`9110`.Message.Request<[Byte]> {
+            var request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: .origin(path: try .init("/a"), query: try .init("b=1")))
             request.headers.append(IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: host)))
             return request
         }
         for host in ["www.rule.law", "rule-law.nl:443", "WWW.rule-law.nl"] {
-            let moved = try #require(canonical.answer(asked(host)), "\(host)")
+            let moved = try #require(canonical.answer(try asked(host)), "\(host)")
             #expect(moved.status == .movedPermanently)
             #expect(field(moved, "Location") == ["https://rule.law/a?b=1"])
         }
-        #expect(canonical.answer(asked("rule.law")) == nil)
-        #expect(canonical.answer(asked("feed.rule.law")) == nil)
+        #expect(try canonical.answer(asked("rule.law")) == nil)
+        #expect(try canonical.answer(asked("feed.rule.law")) == nil)
     }
 
     @Test

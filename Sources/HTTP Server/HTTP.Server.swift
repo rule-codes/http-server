@@ -1,5 +1,5 @@
-public import HTTP
 import Google_Robots_Meta_Tag
+public import HTTP
 public import RFC_9110
 
 extension HTTP {
@@ -13,7 +13,7 @@ extension HTTP.Server {
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         var last: Substring?
         for value in headers[forwarded] {
-            if let entry = value.rawValue.split(separator: ",").last { last = entry }
+            if let entry = value.text.split(separator: ",").last { last = entry }
         }
         guard let last else { return nil }
         let client = String(last.filter { $0 != " " && $0 != "\t" })

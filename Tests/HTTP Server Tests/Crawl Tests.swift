@@ -25,22 +25,30 @@ struct `Crawl Tests` {
         let o = origin
         switch path {
         case "/robots.txt": return Answer(text: "User-agent: *\nDisallow: /private\nSitemap: \(o)/sitemap.xml\n")
+
         case "/sitemap.xml": return Answer(text: "<urlset><url><loc>\(o)</loc></url><url><loc>\(o)/nl</loc></url><url><loc>\(o)/private</loc></url></urlset>")
+
         case "/":
             return page(
                 #"<link rel="canonical" href="\#(o)"><meta name="description" content="\#(words)"><link rel="alternate" hreflang="en" href="\#(o)"><link rel="alternate" hreflang="nl" href="\#(o)/nl"><link rel="alternate" type="application/json" href="/api">"#,
                 #"<h1>Home</h1><a href="/nl">nl</a><a href="/gone">gone</a><a href="/moved">moved</a><a href="/hidden">hidden</a>"#
             )
+
         case "/nl":
             return page(
                 #"<link rel="canonical" href="\#(o)/nl"><meta name="description" content="\#(words)"><link rel="alternate" hreflang="nl" href="\#(o)/nl">"#,
                 "<h1>Thuis</h1><h1>Twee</h1>"
             )
+
         case "/private":
             return page(#"<link rel="canonical" href="\#(o)/private"><meta name="description" content="short">"#, "<h1>Private</h1>")
+
         case "/hidden": return page(#"<link rel="canonical" href="\#(o)/hidden">"#, "", indexed: false)
+
         case "/api": return Answer(status: .ok, type: IETF.RFC.`9110`.MediaType("application", "json"), content: [Byte](utf8: "{}"))
+
         case "/moved": return Answer(moved: "/")
+
         default: return Answer(text: "Not found\n", status: .notFound)
         }
     }

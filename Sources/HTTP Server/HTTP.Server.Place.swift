@@ -1,4 +1,5 @@
 public import HTTP
+public import RFC_1035
 public import RFC_3986
 
 extension HTTP.Server {
@@ -17,9 +18,9 @@ extension HTTP.Server {
 extension HTTP.Server.Place {
     /// The place of `host` under `domain`, or nil when the host is not under it. With `first`, the host must begin
     /// with that label, and the place is read after it.
-    public init?(host: IETF.RFC.`3986`.URI.Host, domain: String, first: String? = nil) {
+    public init?(host: IETF.RFC.`3986`.URI.Host, domain: IETF.RFC.`1035`.Domain, first: String? = nil) {
         guard let name = host.registeredNameValue?.lowercased() else { return nil }
-        let domain = domain.lowercased()
+        let domain = domain.name.lowercased()
         var labels = name.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         if let first {
             guard labels.first == first.lowercased() else { return nil }

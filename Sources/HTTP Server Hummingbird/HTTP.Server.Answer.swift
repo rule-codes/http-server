@@ -13,6 +13,8 @@
     }
 
     extension HTTP.Server.Answer {
+        // WHY: an answer holds whichever stream its function made; a generic would make every Answer, and the responder, generic
+        // swiftlint:disable:next no_any_protocol_existential
         public typealias Chunks = any AsyncSequence<[Byte], Never> & Sendable
     }
 #endif

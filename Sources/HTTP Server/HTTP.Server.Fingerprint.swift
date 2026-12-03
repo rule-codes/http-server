@@ -12,9 +12,13 @@ extension HTTP.Server {
             self.prefix = prefix
             self.suffix = suffix
         }
+    }
+}
 
-        public func contains(_ path: String) -> Bool {
-            path.hasPrefix(prefix) && path.hasSuffix(suffix) && path.count >= prefix.count + suffix.count
-        }
+extension HTTP.Server.Fingerprint {
+    // swift-linter:disable:next raw concept
+    // REASON: a URL's path on the site, written with / and not a file path
+    public func contains(_ path: String) -> Bool {
+        path.hasPrefix(prefix) && path.hasSuffix(suffix) && path.count >= prefix.count + suffix.count
     }
 }

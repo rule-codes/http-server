@@ -32,7 +32,7 @@
     }
 
     extension HTTP.Server.Responder {
-        public static let standardError: @Sendable (HTTP.Server.Event) -> Void = { event in
+        public static let stderr: @Sendable (HTTP.Server.Event) -> Void = { event in
             do throws(ISO.`9945`.Kernel.IO.Write.Error) {
                 try Terminal.Stream.stderr.write([Byte](utf8: "\(event)\n"))
             } catch {}

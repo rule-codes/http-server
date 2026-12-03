@@ -31,8 +31,8 @@ extension HTTP.Server {
             transport: IETF.RFC.`6797`.StrictTransportSecurity? = Security.year,
             content: W3C.CSP3.Policy,
             referrer: W3C.ReferrerPolicy = .strictOriginWhenCrossOrigin,
-            framing: IETF.RFC.`7034`.Frame.Options? = nil,
-            opener: WHATWG.HTML.Opener.Policy? = nil
+            opener: WHATWG.HTML.Opener.Policy? = nil,
+            framing: IETF.RFC.`7034`.Frame.Options? = nil
         ) {
             self.transport = transport
             self.content = content

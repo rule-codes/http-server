@@ -5,6 +5,8 @@ public import RFC_9110
 extension HTTP.Server {
     /// A fixed file the site serves at one path: a stylesheet, an icon, a picture.
     public struct Asset: Sendable {
+        // swift-linter:disable:next raw concept
+        // REASON: a URL's path on the site, written with / and not a file path
         public let path: String
 
         public let type: IETF.RFC.`9110`.MediaType
@@ -14,6 +16,8 @@ extension HTTP.Server {
         /// True when the path names the content, as a fingerprint does: the answer is then kept for a year.
         public let lasting: Bool
 
+        // swift-linter:disable:next raw concept
+        // REASON: a URL's path on the site, written with / and not a file path
         public init(path: String, type: IETF.RFC.`9110`.MediaType, content: [Byte], lasting: Bool = false) {
             self.path = path
             self.type = type
