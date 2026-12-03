@@ -69,13 +69,13 @@ extension HTTP.Server.Site.Crawl {
         /// The paths of the page's JSON copies.
         public var data: [String] {
             tags.filter { $0.name == "link" && $0["rel"] == "alternate" && $0["type"] == "application/json" }
-                .compactMap { $0["href"] }.map { Site.Crawl.path($0, origin: origin) }
+                .compactMap { $0["href"] }.map { HTTP.Server.Site.Crawl.path($0, origin: origin) }
         }
 
         public var headings: Int { tags.filter { $0.name == "h1" }.count }
 
         public var links: [(path: String, rel: String?)] {
-            tags.filter { $0.name == "a" }.compactMap { tag in tag["href"].map { (Site.Crawl.path($0, origin: origin), tag["rel"]) } }
+            tags.filter { $0.name == "a" }.compactMap { tag in tag["href"].map { (HTTP.Server.Site.Crawl.path($0, origin: origin), tag["rel"]) } }
         }
 
         /// The words a reader sees: the body without its styles and scripts, its tags and its repeated white space.

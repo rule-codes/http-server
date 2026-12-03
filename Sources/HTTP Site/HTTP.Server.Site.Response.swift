@@ -7,7 +7,7 @@ public import RFC_9111
 
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     /// Sets the security fields, replacing any of the same name the answer already has.
-    public mutating func secure(_ security: Site.Security) {
+    public mutating func secure(_ security: HTTP.Server.Site.Security) {
         for field in security.fields {
             headers.remove(field.name)
             headers.append(field)
@@ -16,7 +16,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 
     /// False when the answer carries `X-Robots-Tag: noindex`.
     public var isIndexed: Bool {
-        !headers[Site.robots].contains { value in
+        !headers[HTTP.Server.Site.robots].contains { value in
             value.rawValue.split(separator: ",").contains { $0.trimmingPrefix(" ") == "noindex" }
         }
     }
@@ -25,14 +25,14 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     /// those two are ever listed.
     public mutating func unindex() {
         guard isIndexed, let type = headers[.contentType].first.flatMap({ IETF.RFC.`9110`.MediaType(parsing: $0.rawValue) }),
-            Site.isListable(type)
+            HTTP.Server.Site.isListable(type)
         else { return }
-        headers.append(IETF.RFC.`9110`.Field(name: Site.robots, value: IETF.RFC.`9110`.Field.Value(unchecked: Site.noindex)))
+        headers.append(IETF.RFC.`9110`.Field(name: HTTP.Server.Site.robots, value: IETF.RFC.`9110`.Field.Value(unchecked: HTTP.Server.Site.noindex)))
     }
 
     /// Takes back `unindex()`.
     public mutating func index() {
-        headers.remove(Site.robots)
+        headers.remove(HTTP.Server.Site.robots)
     }
 
     /// An answer for one signed-in person is never stored, unless it already says how it may be stored.

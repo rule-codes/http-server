@@ -24,7 +24,7 @@ extension HTTP.Server.Site {
 
         /// The move, when the request's Host names a host that moves.
         public func answer<Asked>(_ request: IETF.RFC.`9110`.Message.Request<Asked>) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
-            guard let host = request.headers[.host].first.map({ Site.name(ofHost: $0.rawValue) }), moved.contains(host) else {
+            guard let host = request.headers[.host].first.map({ HTTP.Server.Site.name(ofHost: $0.rawValue) }), moved.contains(host) else {
                 return nil
             }
             var answer = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .movedPermanently, headers: [], content: [])

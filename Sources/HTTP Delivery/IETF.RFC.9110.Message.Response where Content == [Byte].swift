@@ -1,5 +1,7 @@
 public import Byte
+import HTTP
 import HTTP_Gzip
+import HTTP_Server
 public import RFC_9110
 import RFC_9111
 
@@ -21,7 +23,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
                     accepting: IETF.RFC.`9110`.Negotiation.EncodingPreference.parse($0.description)
                 ) == .gzip
             } ?? false
-        let gzipped = textual && body.count >= Delivery.smallest && accepted
+        let gzipped = textual && body.count >= HTTP.Server.Delivery.smallest && accepted
 
         var headers = response.headers
         let named = headers[.vary].flatMap { $0.description.split(separator: ",").map { String($0).filter { $0 != " " } } }
@@ -41,7 +43,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         let sent: [Byte]
         if control.noStore {
             unchanged = false
-            sent = gzipped ? [Byte](bitPatterns: Gzip.compressed(body.map(\.bitPattern))) : body
+            sent = gzipped ? [Byte](bitPatterns: HTTP.Server.Gzip.compressed(body.map(\.bitPattern))) : body
         } else {
             let given = tag(body)
             let tag = gzipped ? IETF.RFC.`9110`.Representation.Validator.EntityTag(value: given.value + "-gzip", isWeak: given.isWeak) : given
@@ -54,7 +56,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
                 .flatMap { IETF.RFC.`9110`.Precondition.parseIfNoneMatch($0.description) }
                 .map { !$0.evaluate(currentETag: tag, lastModified: nil) } ?? false
             unchanged = response.status == .ok && held
-            sent = unchanged ? [] : gzipped ? Delivery.gzipped(body, tag: tag.headerValue) : body
+            sent = unchanged ? [] : gzipped ? HTTP.Server.Delivery.gzipped(body, tag: tag.headerValue) : body
         }
         var serialized: [Byte] = []
         IETF.RFC.`9110`.Cache.Control.coder.serialize(control, into: &serialized)

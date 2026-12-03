@@ -19,8 +19,8 @@
 
             public init(
                 limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
-                deadline: Duration = Responder.deadline,
-                log: @escaping @Sendable (Event) -> Void = Responder.standardError,
+                deadline: Duration = HTTP.Server.Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.standardError,
                 answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
             ) {
                 self.limit = limit
@@ -31,8 +31,8 @@
 
             public init(
                 limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
-                deadline: Duration = Responder.deadline,
-                log: @escaping @Sendable (Event) -> Void = Responder.standardError,
+                deadline: Duration = HTTP.Server.Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.standardError,
                 answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
             ) {
                 self.init(limit: limit, deadline: deadline, log: log) { request in .whole(await answer(request)) }
@@ -121,7 +121,7 @@
             )
         }
 
-        init(_ response: IETF.RFC.`9110`.Message.Response<Responder.Chunks>, reading body: RequestBody) {
+        init(_ response: IETF.RFC.`9110`.Message.Response<HTTP.Server.Responder.Chunks>, reading body: RequestBody) {
             var headers = HTTPFields(response.headers)
             if headers[.cacheControl] == nil { headers[.cacheControl] = "no-store" }
             if let unbuffered = HTTPField.Name("X-Accel-Buffering") { headers[unbuffered] = "no" }
