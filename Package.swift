@@ -96,10 +96,8 @@ let package = Package(
             name: "HTTP Server Test Support",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "HTTP", package: "http-router"),
+                .product(name: "Byte Test Support", package: "byte"),
                 .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
-                .product(name: "RFC 9110", package: "ietf-rfc-9110"),
             ]
         ),
         .testTarget(

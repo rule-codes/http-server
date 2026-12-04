@@ -1,4 +1,3 @@
-public import HTTP
 public import HTTP_Server
 
 extension HTTP.Server.Crawl {

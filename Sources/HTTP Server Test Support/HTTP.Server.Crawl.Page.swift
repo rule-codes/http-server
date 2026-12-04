@@ -1,7 +1,5 @@
-public import Byte
-public import HTTP
+public import Byte_Test_Support
 public import HTTP_Server
-public import RFC_9110
 
 extension HTTP.Server.Crawl {
     /// One answer the crawler fetched, with the tags of its HTML.
