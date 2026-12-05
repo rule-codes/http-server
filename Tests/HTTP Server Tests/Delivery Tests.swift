@@ -1,6 +1,6 @@
 import Byte
 import HTTP_Server
-import RFC_9110
+import IETF_RFC_9110
 import Testing
 
 @Suite

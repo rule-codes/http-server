@@ -4,8 +4,8 @@
     import HTTP
     import HTTP_Server
     import HTTP_Server_Hummingbird
-    import RFC_3986
-    import RFC_9110
+    import IETF_RFC_3986
+    import IETF_RFC_9110
     import Synchronization
     import Testing
 

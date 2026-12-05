@@ -1,7 +1,7 @@
 import HTTP
 import HTTP_Server
-import RFC_1035
-import RFC_3986
+import IETF_RFC_1035
+import IETF_RFC_3986
 import Testing
 
 @Suite

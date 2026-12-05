@@ -1,6 +1,6 @@
 public import HTTP
-public import RFC_1035
-public import RFC_3986
+public import IETF_RFC_1035
+public import IETF_RFC_3986
 
 extension HTTP.Server {
     /// Where a request's host sits under a site's domain: at the domain itself, or at one label in front of it.

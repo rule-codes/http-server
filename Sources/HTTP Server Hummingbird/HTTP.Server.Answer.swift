@@ -2,7 +2,7 @@
     public import Byte
     public import HTTP
     public import HTTP_Server
-    public import RFC_9110
+    public import IETF_RFC_9110
 
     extension HTTP.Server {
         /// What a responder's function gives back: a whole response, or a head whose body is written chunk by chunk.

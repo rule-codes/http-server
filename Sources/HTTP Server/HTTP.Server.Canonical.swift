@@ -1,7 +1,7 @@
 public import Byte
 public import HTTP
-public import RFC_3986
-public import RFC_9110
+public import IETF_RFC_3986
+public import IETF_RFC_9110
 
 extension HTTP.Server {
     /// The site's one host. A request for its `www.` name or for an alias, or an alias's `www.` name, moves

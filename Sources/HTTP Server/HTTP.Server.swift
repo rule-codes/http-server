@@ -1,6 +1,6 @@
 import Google_Robots_Meta_Tag
 public import HTTP
-public import RFC_9110
+public import IETF_RFC_9110
 
 extension HTTP {
     /// The namespace of http-server: RFC 9110 delivery, gzip, health, sites and a Hummingbird responder.

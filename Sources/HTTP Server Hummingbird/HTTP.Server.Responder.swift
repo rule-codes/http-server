@@ -7,8 +7,8 @@
     public import Hummingbird
     import Logging
     import NIOCore
-    public import RFC_3986
-    public import RFC_9110
+    public import IETF_RFC_3986
+    public import IETF_RFC_9110
     import Synchronization
 
     extension HTTP.Server {

@@ -1,8 +1,8 @@
 public import Byte
 public import HTTP
 import HTTP_Server_Gzip
-public import RFC_9110
-public import RFC_9111
+public import IETF_RFC_9110
+public import IETF_RFC_9111
 
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 

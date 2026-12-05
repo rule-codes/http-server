@@ -2,8 +2,8 @@ import Byte
 import HTTP
 import HTTP_Server
 import IETF_RFC_7034
-import RFC_3986
-import RFC_9110
+import IETF_RFC_3986
+import IETF_RFC_9110
 import Testing
 import W3C_CSP3
 import WHATWG_HTML_Cross_Origin_Opener_Policy
