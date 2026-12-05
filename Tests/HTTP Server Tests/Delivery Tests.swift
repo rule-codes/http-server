@@ -1,6 +1,8 @@
 import Byte
 import HTTP_Server
+import IETF_RFC_1951
 import IETF_RFC_9110
+import ISO_21320
 import Testing
 
 @Suite
@@ -42,6 +44,20 @@ struct `Delivery Tests` {
         #expect(delivered.headers[.contentEncoding].map(\.rawValue) == ["gzip"])
         #expect(body.starts(with: [0x1F, 0x8B]) && body.count < (page.content ?? []).count / 3)
         #expect(delivered.headers[.vary].map(\.rawValue) == ["accept-encoding"])
+    }
+
+    @Test
+    func `a gzipped page is one RFC 1952 member that inflates back to the page`() throws {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: "gzip"), tag: Self.tag)
+        let sent = try #require(delivered.content).map(\.bitPattern)
+        let original = try #require(page.content)
+        #expect(sent.prefix(3) == [0x1f, 0x8b, 8])
+        let inflated = try IETF.RFC.`1951`.decompress([Byte](bitPatterns: sent[10..<(sent.count - 8)]))
+        #expect(inflated == original)
+        let trailer = sent.suffix(8).enumerated().reduce(into: [UInt32](repeating: 0, count: 2)) { words, byte in
+            words[byte.offset / 4] |= UInt32(byte.element) << UInt32(8 * (byte.offset % 4))
+        }
+        #expect(trailer == [ISO.`21320`.CRC.`32`.checksum(original), UInt32(original.count)])
     }
 
     @Test(arguments: [nil, "identity", "gzip;q=0", "br"])

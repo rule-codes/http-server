@@ -27,6 +27,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9111", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1035", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-1951", branch: "main"),
+        .package(url: "https://github.com/rule-codes/iso-21320", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-3986", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-6797", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-7034", branch: "main"),
@@ -43,11 +45,12 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
     ],
     targets: [
-        .systemLibrary(name: "Zlib Shims"),
         .target(
             name: "HTTP Server Gzip",
             dependencies: [
-                .target(name: "Zlib Shims")
+                .product(name: "Byte", package: "byte"),
+                .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
+                .product(name: "ISO 21320", package: "iso-21320"),
             ]
         ),
         .target(
@@ -103,6 +106,8 @@ let package = Package(
         .testTarget(
             name: "HTTP Server Tests",
             dependencies: [
+                .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
+                .product(name: "ISO 21320", package: "iso-21320"),
                 .target(name: "HTTP Server"),
                 .target(name: "HTTP Server Test Support"),
                 .product(name: "Async Promise", package: "async"),

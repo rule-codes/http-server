@@ -1,39 +1,21 @@
-import CZlib
+import Byte
+import IETF_RFC_1951
+import ISO_21320
 
-/// Gzip at zlib's best compression, for the primary target's delivery.
+/// Gzip (RFC 1952) over the fleet's own deflate (RFC 1951) at its best level, for the primary target's delivery.
+/// It needs no system zlib, which a Windows machine does not have.
 package enum Gzip {}
 
 extension Gzip {
 
     package static func compressed(_ bytes: [UInt8]) -> [UInt8] {
-        var stream = unsafe z_stream()
-        guard
-            unsafe deflateInit2_(
-                &stream,
-                Z_BEST_COMPRESSION,
-                Z_DEFLATED,
-                15 + 16,
-                9,
-                Z_DEFAULT_STRATEGY,
-                ZLIB_VERSION,
-                Int32(MemoryLayout<z_stream>.size)
-            ) == Z_OK
-        else { preconditionFailure("zlib refused its own defaults") }
-        defer { unsafe deflateEnd(&stream) }
-        var output = [UInt8](repeating: 0, count: Int(unsafe deflateBound(&stream, uLong(bytes.count))))
-        var input = bytes
-        let written = input.withUnsafeMutableBufferPointer { source in
-            output.withUnsafeMutableBufferPointer { target in
-                unsafe stream.next_in = source.baseAddress
-                unsafe stream.avail_in = uInt(source.count)
-                unsafe stream.next_out = target.baseAddress
-                unsafe stream.avail_out = uInt(target.count)
-                let result = unsafe deflate(&stream, Z_FINISH)
-                precondition(result == Z_STREAM_END, "deflateBound was too small")
-                return unsafe target.count - Int(stream.avail_out)
-            }
+        let input = [Byte](bitPatterns: bytes)
+        // Magic, deflate, no flags, no time, best compression, unknown system.
+        var output: [UInt8] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255]
+        output += IETF.RFC.`1951`.compress(input, level: .best).map(\.bitPattern)
+        for value in [ISO.`21320`.CRC.`32`.checksum(input), UInt32(truncatingIfNeeded: bytes.count)] {
+            output += stride(from: 0, to: 32, by: 8).map { UInt8(truncatingIfNeeded: value >> UInt32($0)) }
         }
-        output.removeLast(output.count - written)
         return output
     }
 }
