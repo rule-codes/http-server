@@ -1,6 +1,4 @@
-public import Byte
 public import HTTP_Server
-public import IETF_RFC_9309
 
 extension HTTP.Server {
     /// Every page a crawler reaches on a site from its start paths, its sitemap and its links, as a search engine

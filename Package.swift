@@ -65,6 +65,7 @@ let package = Package(
                 .product(name: "IETF RFC 6797", package: "ietf-rfc-6797"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "IETF RFC 9111", package: "ietf-rfc-9111"),
+                .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP3", package: "w3c-csp3"),
                 .product(name: "W3C Referrer Policy", package: "w3c-referrer-policy"),
@@ -98,9 +99,7 @@ let package = Package(
         .target(
             name: "HTTP Server Test Support",
             dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
+                .target(name: "HTTP Server")
             ]
         ),
         .testTarget(

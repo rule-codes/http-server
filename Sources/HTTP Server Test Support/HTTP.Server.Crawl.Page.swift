@@ -1,4 +1,3 @@
-public import Byte
 public import HTTP_Server
 
 extension HTTP.Server.Crawl {
