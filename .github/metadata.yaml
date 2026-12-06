@@ -5,3 +5,4 @@ topics:
   - server
 homepage: "https://rule.codes"
 layer: compositions
+platforms: apple,linux
