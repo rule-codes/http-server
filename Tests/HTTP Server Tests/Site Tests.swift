@@ -1,8 +1,8 @@
 import Byte
 import HTTP
 import HTTP_Server
-import IETF_RFC_7034
 import IETF_RFC_3986
+import IETF_RFC_7034
 import IETF_RFC_9110
 import Testing
 import W3C_CSP3

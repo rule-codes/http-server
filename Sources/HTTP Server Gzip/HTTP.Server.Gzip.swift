@@ -10,7 +10,6 @@ extension Gzip {
 
     package static func compressed(_ bytes: [UInt8]) -> [UInt8] {
         let input = [Byte](bitPatterns: bytes)
-        // Magic, deflate, no flags, no time, best compression, unknown system.
         var output: [UInt8] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255]
         output += IETF.RFC.`1951`.compress(input, level: .best).map(\.bitPattern)
         for value in [ISO.`21320`.CRC.`32`.checksum(input), UInt32(truncatingIfNeeded: bytes.count)] {
