@@ -4,5 +4,5 @@ topics:
   - http
   - server
 homepage: "https://rule.codes"
-layer: compositions
+class: composition
 platforms: apple,linux
