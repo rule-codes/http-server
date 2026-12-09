@@ -26,3 +26,21 @@ extension HTTP.Server {
         }
     }
 }
+
+extension HTTP.Server.Asset {
+    /// A lasting asset whose path embeds a fingerprint of `content` between `fingerprint.prefix` and
+    /// `fingerprint.suffix`.
+    public static func fingerprinted(
+        _ fingerprint: HTTP.Server.Fingerprint,
+        type: IETF.RFC.`9110`.MediaType,
+        content: [Byte]
+    ) -> Self {
+        let tag = HTTP.Server.Delivery.tag(content)
+        return .init(
+            path: fingerprint.prefix + tag.value + fingerprint.suffix,
+            type: type,
+            content: content,
+            lasting: true
+        )
+    }
+}

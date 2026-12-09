@@ -14,6 +14,20 @@ extension HTTP.Server.Delivery {
     public static let smallest = 1024
 
     public static let capacity = 256
+
+    /// A deterministic strong entity tag over `bytes` (FNV-1a 64-bit).
+    public static func tag(_ bytes: [Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag {
+        var hash: Swift.UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in bytes {
+            hash ^= Swift.UInt64(byte.bitPattern)
+            hash &*= 0x0000_0100_0000_01b3
+        }
+        let hex = Swift.String(hash, radix: 16, uppercase: false)
+        return .init(
+            value: Swift.String(repeating: "0", count: Swift.max(0, 16 - hex.count)) + hex,
+            isWeak: false
+        )
+    }
 }
 
 extension HTTP.Server.Delivery {

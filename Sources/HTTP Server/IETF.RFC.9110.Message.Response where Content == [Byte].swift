@@ -9,7 +9,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     public init<Asked>(
         delivering response: Self,
         to request: IETF.RFC.`9110`.Message.Request<Asked>,
-        tag: ([Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag
+        tag: ([Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag = HTTP.Server.Delivery.tag
     ) {
         let body = response.content ?? []
         let textual =
