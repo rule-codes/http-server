@@ -47,6 +47,29 @@ extension HTTP.Server.Security {
     /// HTTPS only, for a year, this host alone.
     public static let year = IETF.RFC.`6797`.StrictTransportSecurity(maxAge: 31_536_000)
 
+    /// Baseline Content-Security-Policy for server-rendered HTML sites:
+    /// `default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`.
+    public static let baselinePolicy = W3C.CSP3.Policy(
+        W3C.CSP3.Directive(.defaultSrc, sources: [.self]),
+        W3C.CSP3.Directive(.objectSrc, sources: [.none]),
+        W3C.CSP3.Directive(.baseURI, sources: [.self]),
+        W3C.CSP3.Directive(.frameAncestors, sources: [.none]),
+        W3C.CSP3.Directive(.formAction, sources: [.self])
+    )
+
+    /// Baseline security headers for a server-rendered HTML site.
+    public static func baseline(
+        transport: IETF.RFC.`6797`.StrictTransportSecurity? = Self.year
+    ) -> Self {
+        Self(
+            transport: transport,
+            content: baselinePolicy,
+            referrer: .strictOriginWhenCrossOrigin,
+            opener: .init(.sameOrigin),
+            framing: .deny
+        )
+    }
+
     /// The fields in the order they are sent.
     public var fields: [IETF.RFC.`9110`.Field] {
         var fields: [(String, String)] = []
