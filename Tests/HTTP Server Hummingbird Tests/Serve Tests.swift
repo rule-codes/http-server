@@ -80,6 +80,34 @@
         }
 
         @Test
+        func `work beside a server is cancelled and awaited when the server stops on its own`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })
+            let first = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { first.cancel() }
+            let port = try await events.port()
+            let ended = Async.Gate()
+            let second = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }, answer: { _ in plain("second") })
+            do throws(HTTP.Server.Responder.Error) {
+                try await second.serve(
+                    host: "127.0.0.1",
+                    port: .init(UInt16(port)),
+                    beside: [
+                        {
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(3_600)) } catch { break }
+                            }
+                            ended.open()
+                        }
+                    ]
+                )
+                Issue.record("a second server listened on a held port")
+            } catch {
+                #expect(ended.isOpen)
+            }
+        }
+
+        @Test
         func `an answer over the time limit is cut off with 503 and logged, though it ignores cancellation`() async throws {
             let events = Events()
             let release = Async.Gate()

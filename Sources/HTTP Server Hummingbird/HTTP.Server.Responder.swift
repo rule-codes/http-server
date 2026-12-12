@@ -189,5 +189,23 @@
             }
             log(.stopped)
         }
+
+        // swift-linter:disable:next raw concept
+        // REASON: a bind address for Hummingbird's hostname, a name or an IP literal, not a URI's host
+        public func serve(host: String, port: IETF.RFC.`3986`.URI.Port, beside work: [@Sendable () async -> Void]) async throws(Error) {
+            let ended = await withTaskGroup(of: Void.self) { group -> Result<Void, HTTP.Server.Responder.Error> in
+                for each in work { group.addTask { await each() } }
+                let ended: Result<Void, HTTP.Server.Responder.Error>
+                do throws(HTTP.Server.Responder.Error) {
+                    try await serve(host: host, port: port)
+                    ended = .success(())
+                } catch {
+                    ended = .failure(error)
+                }
+                group.cancelAll()
+                return ended
+            }
+            try ended.get()
+        }
     }
 #endif
