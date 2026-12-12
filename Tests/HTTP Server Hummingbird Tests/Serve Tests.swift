@@ -6,6 +6,7 @@
     import HTTP_Server_Hummingbird
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import ServiceLifecycleTestKit
     import Synchronization
     import Testing
 
@@ -174,6 +175,37 @@
             socket.close()
             #expect(rest.contains("data: two"))
             #expect(!events.all.contains { if case .cut = $0 { true } else { false } })
+        }
+
+        @Test
+        func `a graceful shutdown ends an open stream, so the server stops`() async throws {
+            try await testGracefulShutdown { trigger in
+                let events = Events()
+                let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+                let responder = HTTP.Server.Responder(
+                    limit: { _ in 64 },
+                    log: events.log,
+                    answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) }
+                )
+                let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+                defer {
+                    continuation.finish()
+                    server.cancel()
+                }
+                let port = try await events.port()
+                let socket = try #require(Socket(port: port))
+                socket.send("GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                continuation.yield([Byte](utf8: "data: hello\n\n"))
+                _ = await socket.read(until: "data: hello")
+                trigger.triggerGracefulShutdown()
+                let clock = ContinuousClock()
+                let started = clock.now
+                while events.all.last != .stopped, clock.now - started < .seconds(5) {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                socket.close()
+                #expect(events.all.last == .stopped)
+            }
         }
 
         @Test

@@ -7,6 +7,7 @@
     public import Hummingbird
     import Logging
     import NIOCore
+    import ServiceLifecycle
     public import IETF_RFC_3986
     public import IETF_RFC_9110
     import Synchronization
@@ -133,7 +134,7 @@
                     if let chunks {
                         do {
                             try await body.consumeWithCancellationOnInboundClose { _ in
-                                for await chunk in chunks {
+                                for await chunk in Self.ending(chunks) {
                                     try await writer.write(ByteBuffer(bytes: chunk.map(\.bitPattern)))
                                 }
                             }
@@ -144,6 +145,12 @@
                     try await writer.finish(nil)
                 }
             )
+        }
+    }
+
+    extension Response {
+        static func ending<Chunks: AsyncSequence<[Byte], Never> & Sendable>(_ chunks: Chunks) -> HTTP.Server.Answer.Chunks {
+            chunks.cancelOnGracefulShutdown()
         }
     }
 
