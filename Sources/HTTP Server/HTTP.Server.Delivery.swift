@@ -15,7 +15,6 @@ extension HTTP.Server.Delivery {
 
     public static let capacity = 256
 
-    /// A deterministic strong entity tag over `bytes` (FNV-1a 64-bit).
     public static func tag(_ bytes: [Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag {
         var hash: Swift.UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in bytes {

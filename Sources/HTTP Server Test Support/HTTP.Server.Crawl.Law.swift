@@ -1,7 +1,6 @@
 public import HTTP_Server
 
 extension HTTP.Server.Crawl {
-    /// The laws a crawl checks on every site.
     public enum Law: String, Sendable, Hashable, CaseIterable {
         case listed = "a page is indexed exactly when the sitemap lists it"
         case canonical = "an indexed page names itself as its canonical, once and in full; another page names none"
@@ -16,6 +15,5 @@ extension HTTP.Server.Crawl {
 }
 
 extension HTTP.Server.Crawl.Law {
-    /// The law in words.
     public var text: String { rawValue }
 }

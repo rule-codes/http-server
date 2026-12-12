@@ -67,8 +67,8 @@ struct `Crawl Tests` {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         let found = Set(crawl.violations().map { "\($0.path) \($0.law)" })
         let expected: Set<String> = [
-            "/ links",  // /gone answers 404 and /moved answers 308
-            "/ languages",  // /nl does not list / back
+            "/ links",
+            "/ languages",
             "/nl heading",
             "/private description",
             "/private open",

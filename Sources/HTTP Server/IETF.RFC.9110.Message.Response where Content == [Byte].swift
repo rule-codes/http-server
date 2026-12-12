@@ -97,7 +97,6 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 }
 
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
-    /// Sets the security fields, replacing any of the same name the answer already has.
     public mutating func secure(_ security: HTTP.Server.Security) {
         for field in security.fields {
             headers.remove(field.name)
@@ -105,15 +104,12 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         }
     }
 
-    /// False when the answer carries `X-Robots-Tag: noindex`.
     public var isIndexed: Bool {
         !headers[HTTP.Server.robots].contains { value in
             value.text.split(separator: ",").contains { $0.trimmingPrefix(" ") == "noindex" }
         }
     }
 
-    /// Asks search engines not to index a page or a JSON document. Other answers are left as they are, since only
-    /// those two are ever listed.
     public mutating func unindex() {
         guard isIndexed, let type = headers[.contentType].first.flatMap({ IETF.RFC.`9110`.MediaType(parsing: $0.text) }),
             HTTP.Server.isListable(type)
@@ -121,12 +117,10 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         headers.append(IETF.RFC.`9110`.Field(name: HTTP.Server.robots, value: IETF.RFC.`9110`.Field.Value(unchecked: HTTP.Server.noindex)))
     }
 
-    /// Takes back `unindex()`.
     public mutating func index() {
         headers.remove(HTTP.Server.robots)
     }
 
-    /// An answer for one signed-in person is never stored, unless it already says how it may be stored.
     public mutating func personalize() {
         guard headers[.cacheControl].isEmpty else { return }
         var control = IETF.RFC.`9110`.Cache.Control()
@@ -134,7 +128,6 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         cache(control)
     }
 
-    /// An answer whose address names its content never changes: it may be kept for a year without asking again.
     public mutating func last() {
         var control = IETF.RFC.`9110`.Cache.Control()
         control.isPublic = true
@@ -143,7 +136,6 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         cache(control)
     }
 
-    /// Replaces the answer's Cache-Control.
     public mutating func cache(_ control: IETF.RFC.`9110`.Cache.Control) {
         var serialized: [Byte] = []
         IETF.RFC.`9110`.Cache.Control.coder.serialize(control, into: &serialized)

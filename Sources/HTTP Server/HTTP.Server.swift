@@ -3,13 +3,10 @@ public import HTTP
 public import IETF_RFC_9110
 
 extension HTTP {
-    /// The namespace of http-server: RFC 9110 delivery, gzip, health, sites and a Hummingbird responder.
     public enum Server {}
 }
 
 extension HTTP.Server {
-    /// The client's address as the one proxy in front of the site saw it: the last entry of the last
-    /// `X-Forwarded-For` field. Earlier entries are the client's own word and are not trusted.
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         var last: Substring?
         for value in headers[forwarded] {
@@ -22,7 +19,6 @@ extension HTTP.Server {
 
     static let forwarded = IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For")
 
-    /// A Host field's name, lowercased, without its port.
     public static func name(ofHost field: String) -> String {
         if field.hasPrefix("[") {
             return String(field.prefix { $0 != "]" }) + "]"
@@ -34,7 +30,6 @@ extension HTTP.Server {
 
     static let noindex = Google.Robots.Meta.Tag([.noindex]).description
 
-    /// Pages and JSON documents: the answers a search engine lists.
     public static func isListable(_ type: IETF.RFC.`9110`.MediaType) -> Bool {
         let type = (type.type.lowercased(), type.subtype.lowercased())
         return type == ("text", "html") || type == ("application", "json")

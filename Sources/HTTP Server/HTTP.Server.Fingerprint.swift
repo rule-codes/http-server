@@ -1,8 +1,6 @@
 public import HTTP
 
 extension HTTP.Server {
-    /// The paths of one asset whose name holds a fingerprint, such as `/style.` and `.css`: a path of that shape
-    /// that is not the current one is an old fingerprint and answers 404, so it is never kept as the new content.
     public struct Fingerprint: Sendable, Hashable {
         public let prefix: String
 

@@ -3,7 +3,6 @@ public import HTTP
 public import IETF_RFC_9110
 
 extension HTTP.Server {
-    /// A site's fixed files, answered by path.
     public struct Assets: Sendable {
         public let assets: [String: Asset]
 
@@ -23,7 +22,6 @@ extension HTTP.Server {
 extension HTTP.Server.Assets {
     // swift-linter:disable:next raw concept
     // REASON: a URL's path on the site, written with / and not a file path
-    /// The asset's answer, 404 for a stale fingerprint, or nil when the path is no asset's.
     public func answer(_ path: String) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
         if let asset = assets[path] {
             var answer = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .ok, type: asset.type, content: asset.content)

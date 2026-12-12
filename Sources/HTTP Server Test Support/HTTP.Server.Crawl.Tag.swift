@@ -1,7 +1,6 @@
 public import HTTP_Server
 
 extension HTTP.Server.Crawl {
-    /// A start tag and its attributes, names lowercased and values decoded.
     public struct Tag: Sendable {
         public let name: String
 

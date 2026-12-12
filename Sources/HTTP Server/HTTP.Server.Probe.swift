@@ -1,7 +1,6 @@
 public import HTTP
 
 extension HTTP.Server {
-    /// One check of a server's readiness, with the time it is given.
     public struct Probe: Sendable {
         public let deadline: Duration
 

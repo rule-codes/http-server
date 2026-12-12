@@ -3,7 +3,6 @@ public import HTTP
 public import IETF_RFC_9110
 
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
-    /// An HTML response with `Content-Type: text/html; charset=utf-8`.
     public init(html: String, status: IETF.RFC.`9110`.Status = .ok) {
         self.init(
             status: status,
@@ -12,7 +11,6 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         )
     }
 
-    /// A JSON response with `Content-Type: application/json; charset=utf-8`.
     public init(json: String, status: IETF.RFC.`9110`.Status = .ok) {
         self.init(
             status: status,
@@ -21,7 +19,6 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         )
     }
 
-    /// Returns a copy with `Cache-Control: no-store`.
     public func noStore() -> Self {
         var headers = self.headers
         headers.remove(.cacheControl)
@@ -40,7 +37,6 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         )
     }
 
-    /// Returns a copy with `X-Robots-Tag: noindex`.
     public func noIndex() -> Self {
         var headers = self.headers
         let name = IETF.RFC.`9110`.Field.Name(unchecked: "X-Robots-Tag")
@@ -62,10 +58,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 }
 
 extension HTTP.Server {
-    /// CSRF `Origin` verification for state-changing requests.
     public enum Origin {
-        /// Returns whether `request`'s `Origin` (or `Referer` origin) matches one of `allowed`.
-        /// Safe methods (`GET`, `HEAD`, `OPTIONS`) always pass.
         public static func isAllowed<Content>(
             _ request: IETF.RFC.`9110`.Message.Request<Content>,
             allowed: Set<String>
@@ -73,6 +66,7 @@ extension HTTP.Server {
             switch request.method {
             case .get, .head, .options:
                 return true
+
             default:
                 break
             }
@@ -88,7 +82,6 @@ extension HTTP.Server {
             return false
         }
 
-        /// Extracts `scheme://host[:port]` from a URL string.
         public static func origin(of url: String) -> String? {
             guard let schemeRange = url.firstRange(of: "://") else { return nil }
             let afterScheme = url[schemeRange.upperBound...]
@@ -99,9 +92,7 @@ extension HTTP.Server {
         }
     }
 
-    /// Content negotiation helpers for JSON vs HTML endpoints.
     public enum Negotiation {
-        /// Returns `true` when the request's `Accept` header prefers `application/json` over `text/html`.
         public static func prefersJSON<Content>(
             _ request: IETF.RFC.`9110`.Message.Request<Content>
         ) -> Bool {
@@ -134,7 +125,6 @@ extension HTTP.Server {
         }
     }
 
-    /// `application/x-www-form-urlencoded` body decoding.
     public enum Form {
         public static func pairs(from bytes: [Byte]) -> [(name: String, value: String)] {
             let text = String(decoding: bytes.map(\.bitPattern), as: UTF8.self)

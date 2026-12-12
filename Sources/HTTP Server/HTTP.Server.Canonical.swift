@@ -4,13 +4,9 @@ public import IETF_RFC_3986
 public import IETF_RFC_9110
 
 extension HTTP.Server {
-    /// The site's one host. A request for its `www.` name or for an alias, or an alias's `www.` name, moves
-    /// permanently to the same target on the canonical origin.
     public struct Canonical: Sendable {
-        /// The canonical origin, without a trailing slash, such as `https://rule.law`.
         public let base: String
 
-        /// The lowercased host names that move.
         public let moved: Set<String>
 
         public init?(origin: IETF.RFC.`3986`.URI, aliases: [String] = []) {
@@ -24,7 +20,6 @@ extension HTTP.Server {
 }
 
 extension HTTP.Server.Canonical {
-    /// The move, when the request's Host names a host that moves.
     public func answer<Asked>(_ request: IETF.RFC.`9110`.Message.Request<Asked>) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
         guard let host = request.headers[.host].first.map({ HTTP.Server.name(ofHost: $0.text) }), moved.contains(host) else {
             return nil

@@ -9,22 +9,15 @@ public import WHATWG_HTML
 public import WHATWG_HTML_Cross_Origin_Opener_Policy
 
 extension HTTP.Server {
-    /// The security fields of every answer. `X-Content-Type-Options: nosniff` is always sent; each other field is a
-    /// value, and a site leaves out the ones it does not want.
     public struct Security: Sendable, Hashable {
-        /// Strict-Transport-Security (RFC 6797). Nil on a site served over plain HTTP, such as localhost.
         public var transport: IETF.RFC.`6797`.StrictTransportSecurity?
 
-        /// Content-Security-Policy (W3C CSP Level 3).
         public var content: W3C.CSP3.Policy
 
-        /// Referrer-Policy (W3C Referrer Policy).
         public var referrer: W3C.ReferrerPolicy
 
-        /// X-Frame-Options (RFC 7034), for browsers that do not read `frame-ancestors`.
         public var framing: IETF.RFC.`7034`.Frame.Options?
 
-        /// Cross-Origin-Opener-Policy (WHATWG HTML).
         public var opener: WHATWG.HTML.Opener.Policy?
 
         public init(
@@ -44,33 +37,26 @@ extension HTTP.Server {
 }
 
 extension HTTP.Server.Security {
-    /// HTTPS only, for a year, this host alone.
     public static let year = IETF.RFC.`6797`.StrictTransportSecurity(maxAge: 31_536_000)
 
-    /// Baseline Content-Security-Policy for server-rendered HTML sites:
-    /// `default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`.
-    public static let baselinePolicy = W3C.CSP3.Policy(
-        W3C.CSP3.Directive(.defaultSrc, sources: [.self]),
-        W3C.CSP3.Directive(.objectSrc, sources: [.none]),
-        W3C.CSP3.Directive(.baseURI, sources: [.self]),
-        W3C.CSP3.Directive(.frameAncestors, sources: [.none]),
-        W3C.CSP3.Directive(.formAction, sources: [.self])
-    )
-
-    /// Baseline security headers for a server-rendered HTML site.
     public static func baseline(
         transport: IETF.RFC.`6797`.StrictTransportSecurity? = Self.year
     ) -> Self {
         Self(
             transport: transport,
-            content: baselinePolicy,
+            content: W3C.CSP3.Policy(
+                W3C.CSP3.Directive(.defaultSrc, sources: [.self]),
+                W3C.CSP3.Directive(.objectSrc, sources: [.none]),
+                W3C.CSP3.Directive(.baseURI, sources: [.self]),
+                W3C.CSP3.Directive(.frameAncestors, sources: [.none]),
+                W3C.CSP3.Directive(.formAction, sources: [.self])
+            ),
             referrer: .strictOriginWhenCrossOrigin,
             opener: .init(.sameOrigin),
             framing: .deny
         )
     }
 
-    /// The fields in the order they are sent.
     public var fields: [IETF.RFC.`9110`.Field] {
         var fields: [(String, String)] = []
         if let transport { fields.append(("Strict-Transport-Security", transport.headerValue)) }

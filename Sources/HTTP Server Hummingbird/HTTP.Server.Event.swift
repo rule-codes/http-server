@@ -6,7 +6,6 @@
     import Terminal
 
     extension HTTP.Server {
-        /// What a responder logs: one event per request, and when its server starts and stops.
         public enum Event: Sendable, Equatable {
             case started(host: String, port: Int)
             case answered(method: String, path: String, status: Int, after: Swift.Duration)

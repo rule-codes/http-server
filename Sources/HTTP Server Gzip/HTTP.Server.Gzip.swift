@@ -2,8 +2,6 @@ import Byte
 import IETF_RFC_1951
 import ISO_21320
 
-/// Gzip (RFC 1952) over the fleet's own deflate (RFC 1951) at its best level, for the primary target's delivery.
-/// It needs no system zlib, which a Windows machine does not have.
 package enum Gzip {}
 
 extension Gzip {

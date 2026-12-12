@@ -1,7 +1,6 @@
 public import HTTP_Server
 
 extension HTTP.Server.Crawl {
-    /// One answer the crawler fetched, with the tags of its HTML.
     public struct Page: Sendable {
         // swift-linter:disable:next raw concept
         // REASON: a URL's path on the site, written with / and not a file path
@@ -9,7 +8,6 @@ extension HTTP.Server.Crawl {
 
         public let response: IETF.RFC.`9110`.Message.Response<[Byte]>
 
-        /// The HTML of a page; empty for any other answer.
         public let html: String
 
         public let tags: [Tag]
@@ -39,7 +37,6 @@ extension HTTP.Server.Crawl.Page {
 
     public var isData: Bool { type.map { $0.type.lowercased() == "application" && $0.subtype.lowercased() == "json" } ?? false }
 
-    /// An HTML page that answers 200 and that neither its header nor its robots meta element keeps out of an index.
     public var indexed: Bool {
         status == .ok && isPage && response.isIndexed && !meta("robots").contains { $0.contains("noindex") }
     }
@@ -69,7 +66,6 @@ extension HTTP.Server.Crawl.Page {
             .map { ($0["hreflang"] ?? "", $0["href"] ?? "") }
     }
 
-    /// The paths of the page's JSON copies.
     public var data: [String] {
         tags.filter { $0.name == "link" && $0["rel"] == "alternate" && $0["type"] == "application/json" }
             .compactMap { $0["href"] }.map { HTTP.Server.Crawl.path($0, origin: origin) }
@@ -81,7 +77,6 @@ extension HTTP.Server.Crawl.Page {
         tags.filter { $0.name == "a" }.compactMap { tag in tag["href"].map { (HTTP.Server.Crawl.path($0, origin: origin), tag["rel"]) } }
     }
 
-    /// The words a reader sees: the body without its styles and scripts, its tags and its repeated white space.
     public var text: String {
         var body = html.firstRange(of: "<body").map { String(html[$0.lowerBound...]) } ?? html
         for name in ["style", "script"] {
@@ -92,7 +87,6 @@ extension HTTP.Server.Crawl.Page {
         return Self.decoded(body.replacing(/<[^>]*>/, with: " ")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    /// The bytes of the page without its inline stylesheets.
     public var weight: Int {
         var rest = html
         while let open = rest.firstRange(of: "<style>"), let close = rest[open.upperBound...].firstRange(of: "</style>") {
@@ -110,7 +104,6 @@ extension HTTP.Server.Crawl.Page {
         String(decoding: (response.content ?? []).map(\.bitPattern), as: UTF8.self)
     }
 
-    /// Text with the five entities a page writes for markup characters decoded.
     public static func decoded(_ text: String) -> String {
         text.replacing("&lt;", with: "<").replacing("&gt;", with: ">").replacing("&quot;", with: "\"")
             .replacing("&#39;", with: "'").replacing("&apos;", with: "'").replacing("&amp;", with: "&")

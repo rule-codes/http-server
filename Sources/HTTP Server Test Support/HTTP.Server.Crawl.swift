@@ -1,21 +1,15 @@
 public import HTTP_Server
 
 extension HTTP.Server {
-    /// Every page a crawler reaches on a site from its start paths, its sitemap and its links, as a search engine
-    /// would see them. The site is asked in process, path by path.
     public struct Crawl: Sendable {
-        /// The site's origin, without a trailing slash, as its pages write their own addresses.
         public let origin: String
 
         public let pages: [String: Page]
 
-        /// The addresses the sitemap lists, in its order.
         public let sitemap: [String]
 
         public let robots: IETF.RFC.`9309`.File
 
-        /// Crawls the site. `follows` says which linked path, found on which page, is fetched too; by default every
-        /// path on the site without a query.
         public init(
             origin: String,
             start: [String] = ["/"],
@@ -42,7 +36,6 @@ extension HTTP.Server {
 }
 
 extension HTTP.Server.Crawl {
-    /// A path on the site for an address, given with or without the origin.
     public static func path(_ address: String, origin: String) -> String {
         let rest = address.hasPrefix(origin) ? String(address.dropFirst(origin.count)) : address
         return rest.isEmpty ? "/" : rest
@@ -50,7 +43,6 @@ extension HTTP.Server.Crawl {
 
     // swift-linter:disable:next raw concept
     // REASON: a URL's path on the site, written with / and not a file path
-    /// The full address of a path on the site; the home page is the bare origin.
     public func address(_ path: String) -> String {
         origin + (path == "/" ? "" : path)
     }
@@ -59,12 +51,10 @@ extension HTTP.Server.Crawl {
         path.hasPrefix("/") && !path.hasPrefix("//")
     }
 
-    /// The pages a search engine may list, by path.
     public var indexed: [Page] { pages.values.filter(\.indexed).sorted { $0.path < $1.path } }
 
     // swift-linter:disable:next raw concept
     // REASON: a URL's path on the site, written with / and not a file path
-    /// True when robots.txt lets every crawler fetch the path.
     public func open(_ path: String) -> Bool {
         let crawler: IETF.RFC.`9309`.User.Agent
         let target: IETF.RFC.`9309`.Path
@@ -81,7 +71,6 @@ extension HTTP.Server.Crawl {
         return robots.allows(target, for: crawler)
     }
 
-    /// Every break of every law, in the order of the paths.
     public func violations() -> [HTTP.Server.Crawl.Violation] {
         var found: [HTTP.Server.Crawl.Violation] = []
         let listed = Set(sitemap)

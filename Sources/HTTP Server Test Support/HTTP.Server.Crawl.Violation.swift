@@ -1,7 +1,6 @@
 public import HTTP_Server
 
 extension HTTP.Server.Crawl {
-    /// One way a crawled site breaks a law every site keeps.
     public struct Violation: Sendable, Hashable {
         // swift-linter:disable:next raw concept
         // REASON: a URL's path on the site, written with / and not a file path
