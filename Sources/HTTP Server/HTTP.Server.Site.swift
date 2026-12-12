@@ -21,29 +21,35 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     }
 
     public func noStore() -> Self {
-        var headers = self.headers
-        headers.remove(.cacheControl)
-        headers.append(HTTP.Server.unstored)
-        return Self(
+        Self(
             status: status,
             reason: reason,
-            headers: headers,
+            headers: replacing(.cacheControl, with: HTTP.Server.unstored),
             content: content,
             trailers: trailers
         )
     }
 
     public func noIndex() -> Self {
-        var headers = self.headers
-        headers.remove(HTTP.Server.robots)
-        headers.append(HTTP.Server.unindexed)
-        return Self(
+        Self(
             status: status,
             reason: reason,
-            headers: headers,
+            headers: replacing(HTTP.Server.robots, with: HTTP.Server.unindexed),
             content: content,
             trailers: trailers
         )
+    }
+}
+
+extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
+    func replacing(_ name: IETF.RFC.`9110`.Field.Name, with field: IETF.RFC.`9110`.Field) -> IETF.RFC.`9110`.Message.Headers {
+        var fields: [IETF.RFC.`9110`.Field] = []
+        fields.reserveCapacity(headers.count + 1)
+        for kept in headers where kept.name != name {
+            fields.append(kept)
+        }
+        fields.append(field)
+        return IETF.RFC.`9110`.Message.Headers(fields)
     }
 }
 
@@ -117,48 +123,56 @@ extension HTTP.Server {
 
     public enum Form {
         public static func pairs(from bytes: [Byte]) -> [(name: String, value: String)] {
-            let text = String(decoding: bytes.map(\.bitPattern), as: UTF8.self)
-            guard !text.isEmpty else { return [] }
-            return text.split(separator: "&", omittingEmptySubsequences: true).map { pair in
-                if let eq = pair.firstIndex(of: "=") {
-                    let key = decodeComponent(pair[..<eq])
-                    let value = decodeComponent(pair[pair.index(after: eq)...])
-                    return (key, value)
-                }
-                return (decodeComponent(pair), "")
-            }
+            var pairs: [(name: String, value: String)] = []
+            walk(bytes) { pairs.append(($0, $1)) }
+            return pairs
         }
 
         public static func fields(from bytes: [Byte]) -> [String: String] {
             var result: [String: String] = [:]
-            for pair in pairs(from: bytes) {
-                result[pair.name] = pair.value
-            }
+            walk(bytes) { result[$0] = $1 }
             return result
         }
 
-        private static func decodeComponent(_ raw: Substring) -> String {
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(raw.utf8.count)
-            let utf8 = Array(raw.utf8)
-            var index = 0
-            while index < utf8.count {
-                let byte = utf8[index]
-                if byte == UInt8(ascii: "+") {
-                    bytes.append(UInt8(ascii: " "))
-                    index += 1
-                } else if byte == UInt8(ascii: "%"), index + 2 < utf8.count,
-                    let hi = hexValue(utf8[index + 1]),
-                    let lo = hexValue(utf8[index + 2])
-                {
-                    bytes.append((hi << 4) | lo)
-                    index += 3
-                } else {
-                    bytes.append(byte)
-                    index += 1
+        private static func walk(_ bytes: [Byte], _ body: (String, String) -> Void) {
+            var start = bytes.startIndex
+            while start < bytes.endIndex {
+                let end = bytes[start...].firstIndex { $0.bitPattern == UInt8(ascii: "&") } ?? bytes.endIndex
+                if start < end {
+                    let pair = bytes[start..<end]
+                    if let equals = pair.firstIndex(where: { $0.bitPattern == UInt8(ascii: "=") }) {
+                        body(decoded(pair[..<equals]), decoded(pair[(equals + 1)...]))
+                    } else {
+                        body(decoded(pair), "")
+                    }
                 }
+                start = end + 1
             }
-            return String(decoding: bytes, as: UTF8.self)
+        }
+
+        private static func decoded(_ raw: ArraySlice<Byte>) -> String {
+            String(unsafeUninitializedCapacity: raw.count) { buffer in
+                var written = 0
+                var index = raw.startIndex
+                while index < raw.endIndex {
+                    let byte = raw[index].bitPattern
+                    if byte == UInt8(ascii: "+") {
+                        unsafe buffer[written] = UInt8(ascii: " ")
+                        index += 1
+                    } else if byte == UInt8(ascii: "%"), index + 2 < raw.endIndex,
+                        let hi = hexValue(raw[index + 1].bitPattern),
+                        let lo = hexValue(raw[index + 2].bitPattern)
+                    {
+                        unsafe buffer[written] = (hi << 4) | lo
+                        index += 3
+                    } else {
+                        unsafe buffer[written] = byte
+                        index += 1
+                    }
+                    written += 1
+                }
+                return written
+            }
         }
 
         private static func hexValue(_ byte: UInt8) -> UInt8? {

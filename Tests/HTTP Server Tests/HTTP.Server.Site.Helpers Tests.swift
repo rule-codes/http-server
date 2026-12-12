@@ -85,4 +85,11 @@ struct `HTTP.Server.Site Helpers Tests` {
         #expect(fields["name"] == "Coen ten Thije")
         #expect(fields["email"] == "coen@rule.codes")
     }
+
+    @Test
+    func `form pairs keep their order, skip empty pairs and take a name without a value`() {
+        let pairs = HTTP.Server.Form.pairs(from: [Byte](utf8: "&a=%C3%A9&&flag&b=1%2&c=%41"))
+        #expect(pairs.map(\.name) == ["a", "flag", "b", "c"])
+        #expect(pairs.map(\.value) == ["é", "", "1%2", "A"])
+    }
 }
