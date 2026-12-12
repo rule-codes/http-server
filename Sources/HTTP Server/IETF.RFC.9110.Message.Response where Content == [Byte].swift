@@ -76,15 +76,15 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 
     public init(status: IETF.RFC.`9110`.Status, type: IETF.RFC.`9110`.MediaType, content: [Byte] = []) {
-        self.init(
-            status: status,
-            headers: [IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: type.value))],
-            content: content
-        )
+        self.init(status: status, field: HTTP.Server.content(type), content: content)
+    }
+
+    init(status: IETF.RFC.`9110`.Status, field: IETF.RFC.`9110`.Field, content: [Byte]) {
+        self.init(status: status, headers: [field], content: content)
     }
 
     public init(text: String, status: IETF.RFC.`9110`.Status = .ok) {
-        self.init(status: status, type: IETF.RFC.`9110`.MediaType("text", "plain", parameters: ["charset": "utf-8"]), content: [Byte](utf8: text))
+        self.init(status: status, field: HTTP.Server.text, content: [Byte](utf8: text))
     }
 
     public init(redirect location: String) {
@@ -114,7 +114,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         guard isIndexed, let type = headers[.contentType].first.flatMap({ IETF.RFC.`9110`.MediaType(parsing: $0.text) }),
             HTTP.Server.isListable(type)
         else { return }
-        headers.append(IETF.RFC.`9110`.Field(name: HTTP.Server.robots, value: IETF.RFC.`9110`.Field.Value(unchecked: HTTP.Server.noindex)))
+        headers.append(HTTP.Server.unindexed)
     }
 
     public mutating func index() {
@@ -123,28 +123,19 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 
     public mutating func personalize() {
         guard headers[.cacheControl].isEmpty else { return }
-        var control = IETF.RFC.`9110`.Cache.Control()
-        control.noStore = true
-        cache(control)
+        cache(field: HTTP.Server.personal)
     }
 
     public mutating func last() {
-        var control = IETF.RFC.`9110`.Cache.Control()
-        control.isPublic = true
-        control.maxAge = 31_536_000
-        control.immutable = true
-        cache(control)
+        cache(field: HTTP.Server.lasting)
     }
 
     public mutating func cache(_ control: IETF.RFC.`9110`.Cache.Control) {
-        var serialized: [Byte] = []
-        IETF.RFC.`9110`.Cache.Control.coder.serialize(control, into: &serialized)
+        cache(field: HTTP.Server.caching(control))
+    }
+
+    mutating func cache(field: IETF.RFC.`9110`.Field) {
         headers.remove(.cacheControl)
-        headers.append(
-            IETF.RFC.`9110`.Field(
-                name: .cacheControl,
-                value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.map(\.bitPattern), as: UTF8.self))
-            )
-        )
+        headers.append(field)
     }
 }

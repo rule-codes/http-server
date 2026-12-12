@@ -30,6 +30,8 @@ extension HTTP.Server {
 
     static let noindex = Google.Robots.Meta.Tag([.noindex]).description
 
+    static let unindexed = IETF.RFC.`9110`.Field(name: robots, value: IETF.RFC.`9110`.Field.Value(unchecked: noindex))
+
     public static func isListable(_ type: IETF.RFC.`9110`.MediaType) -> Bool {
         let type = (type.type.lowercased(), type.subtype.lowercased())
         return type == ("text", "html") || type == ("application", "json")

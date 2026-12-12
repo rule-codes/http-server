@@ -1,12 +1,13 @@
 public import Byte
 public import HTTP
 public import IETF_RFC_9110
+import IETF_RFC_9111
 
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     public init(html: String, status: IETF.RFC.`9110`.Status = .ok) {
         self.init(
             status: status,
-            type: IETF.RFC.`9110`.MediaType("text", "html", parameters: ["charset": "utf-8"]),
+            field: HTTP.Server.html,
             content: [Byte](utf8: html)
         )
     }
@@ -14,7 +15,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     public init(json: String, status: IETF.RFC.`9110`.Status = .ok) {
         self.init(
             status: status,
-            type: IETF.RFC.`9110`.MediaType("application", "json", parameters: ["charset": "utf-8"]),
+            field: HTTP.Server.json,
             content: [Byte](utf8: json)
         )
     }
@@ -22,12 +23,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     public func noStore() -> Self {
         var headers = self.headers
         headers.remove(.cacheControl)
-        headers.append(
-            IETF.RFC.`9110`.Field(
-                name: .cacheControl,
-                value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store")
-            )
-        )
+        headers.append(HTTP.Server.unstored)
         return Self(
             status: status,
             reason: reason,
@@ -39,14 +35,8 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 
     public func noIndex() -> Self {
         var headers = self.headers
-        let name = IETF.RFC.`9110`.Field.Name(unchecked: "X-Robots-Tag")
-        headers.remove(name)
-        headers.append(
-            IETF.RFC.`9110`.Field(
-                name: name,
-                value: IETF.RFC.`9110`.Field.Value(unchecked: "noindex")
-            )
-        )
+        headers.remove(HTTP.Server.robots)
+        headers.append(HTTP.Server.unindexed)
         return Self(
             status: status,
             reason: reason,
@@ -179,5 +169,42 @@ extension HTTP.Server {
             default: nil
             }
         }
+    }
+}
+
+extension HTTP.Server {
+    static let html = content(IETF.RFC.`9110`.MediaType("text", "html", parameters: ["charset": "utf-8"]))
+
+    static let json = content(IETF.RFC.`9110`.MediaType("application", "json", parameters: ["charset": "utf-8"]))
+
+    static let text = content(IETF.RFC.`9110`.MediaType("text", "plain", parameters: ["charset": "utf-8"]))
+
+    static let unstored = IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store"))
+
+    static let lasting = caching {
+        $0.isPublic = true
+        $0.maxAge = 31_536_000
+        $0.immutable = true
+    }
+
+    static let personal = caching { $0.noStore = true }
+
+    static func content(_ type: IETF.RFC.`9110`.MediaType) -> IETF.RFC.`9110`.Field {
+        IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: type.value))
+    }
+
+    static func caching(_ control: IETF.RFC.`9110`.Cache.Control) -> IETF.RFC.`9110`.Field {
+        var serialized: [Byte] = []
+        IETF.RFC.`9110`.Cache.Control.coder.serialize(control, into: &serialized)
+        return IETF.RFC.`9110`.Field(
+            name: .cacheControl,
+            value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.map(\.bitPattern), as: UTF8.self))
+        )
+    }
+
+    private static func caching(_ set: (inout IETF.RFC.`9110`.Cache.Control) -> Void) -> IETF.RFC.`9110`.Field {
+        var control = IETF.RFC.`9110`.Cache.Control()
+        set(&control)
+        return caching(control)
     }
 }
