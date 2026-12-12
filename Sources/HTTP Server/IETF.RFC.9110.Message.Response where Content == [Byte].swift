@@ -105,14 +105,12 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     }
 
     public var isIndexed: Bool {
-        !headers[HTTP.Server.robots].contains { value in
-            value.text.split(separator: ",").contains { $0.trimmingPrefix(" ") == "noindex" }
-        }
+        !headers.contains { $0.name == HTTP.Server.robots && HTTP.Server.forbidsIndex($0.value.text) }
     }
 
     public mutating func unindex() {
-        guard isIndexed, let type = headers[.contentType].first.flatMap({ IETF.RFC.`9110`.MediaType(parsing: $0.text) }),
-            HTTP.Server.isListable(type)
+        guard isIndexed, let field = headers.first(where: { $0.name == .contentType }),
+            HTTP.Server.isListable(field.value)
         else { return }
         headers.append(HTTP.Server.unindexed)
     }
@@ -122,7 +120,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     }
 
     public mutating func personalize() {
-        guard headers[.cacheControl].isEmpty else { return }
+        guard !headers.contains(where: { $0.name == .cacheControl }) else { return }
         cache(field: HTTP.Server.personal)
     }
 

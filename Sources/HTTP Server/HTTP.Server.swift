@@ -9,8 +9,10 @@ extension HTTP {
 extension HTTP.Server {
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         var last: Substring?
-        for value in headers[forwarded] {
-            if let entry = value.text.split(separator: ",").last { last = entry }
+        for field in headers where field.name == forwarded {
+            var text = field.value.text[...]
+            while text.last == "," { text = text.dropLast() }
+            if !text.isEmpty { last = text.lastIndex(of: ",").map { text[text.index(after: $0)...] } ?? text }
         }
         guard let last else { return nil }
         let client = String(last.filter { $0 != " " && $0 != "\t" })
@@ -35,5 +37,21 @@ extension HTTP.Server {
     public static func isListable(_ type: IETF.RFC.`9110`.MediaType) -> Bool {
         let type = (type.type.lowercased(), type.subtype.lowercased())
         return type == ("text", "html") || type == ("application", "json")
+    }
+
+    static func isListable(_ value: IETF.RFC.`9110`.Field.Value) -> Bool {
+        if value == html.value || value == json.value { return true }
+        if value == text.value { return false }
+        return IETF.RFC.`9110`.MediaType(parsing: value.text).map(isListable) ?? false
+    }
+
+    static func forbidsIndex(_ directives: String) -> Bool {
+        var rest = directives[...]
+        while !rest.isEmpty {
+            let end = rest.firstIndex(of: ",") ?? rest.endIndex
+            if rest[..<end].trimmingPrefix(" ") == "noindex" { return true }
+            rest = end == rest.endIndex ? rest[end...] : rest[rest.index(after: end)...]
+        }
+        return false
     }
 }
