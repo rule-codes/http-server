@@ -137,3 +137,53 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         headers.append(field)
     }
 }
+
+extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
+    public init(html: String, status: IETF.RFC.`9110`.Status = .ok) {
+        self.init(
+            status: status,
+            field: HTTP.Server.html,
+            content: [Byte](utf8: html)
+        )
+    }
+
+    public init(json: String, status: IETF.RFC.`9110`.Status = .ok) {
+        self.init(
+            status: status,
+            field: HTTP.Server.json,
+            content: [Byte](utf8: json)
+        )
+    }
+
+    public func unstored() -> Self {
+        Self(
+            status: status,
+            reason: reason,
+            headers: replacing(.cacheControl, with: HTTP.Server.unstored),
+            content: content,
+            trailers: trailers
+        )
+    }
+
+    public func unindexed() -> Self {
+        Self(
+            status: status,
+            reason: reason,
+            headers: replacing(HTTP.Server.robots, with: HTTP.Server.unindexed),
+            content: content,
+            trailers: trailers
+        )
+    }
+}
+
+extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
+    func replacing(_ name: IETF.RFC.`9110`.Field.Name, with field: IETF.RFC.`9110`.Field) -> IETF.RFC.`9110`.Message.Headers {
+        var fields: [IETF.RFC.`9110`.Field] = []
+        fields.reserveCapacity(headers.count + 1)
+        for kept in headers where kept.name != name {
+            fields.append(kept)
+        }
+        fields.append(field)
+        return IETF.RFC.`9110`.Message.Headers(fields)
+    }
+}

@@ -148,4 +148,17 @@ struct `Builder Tests` {
         #expect(moved.status == .permanentRedirect && moved.headers[.location].map(\.rawValue) == ["https://example.com/"])
         #expect((redirect.content ?? []).isEmpty && (moved.content ?? []).isEmpty)
     }
+
+    @Test
+    func `typed HTML and JSON responses set content type, unstored, and unindexed`() {
+        let html = IETF.RFC.`9110`.Message.Response(html: "<h1>Hi</h1>").unstored().unindexed()
+        #expect(html.status == .ok)
+        #expect(html.headers[.contentType].first?.description == "text/html; charset=utf-8")
+        #expect(html.headers[.cacheControl].first?.description == "no-store")
+        #expect(html.headers[IETF.RFC.`9110`.Field.Name(unchecked: "X-Robots-Tag")].first?.description == "noindex")
+
+        let json = IETF.RFC.`9110`.Message.Response(json: #"{"ok":true}"#, status: .created)
+        #expect(json.status == .created)
+        #expect(json.headers[.contentType].first?.description == "application/json; charset=utf-8")
+    }
 }

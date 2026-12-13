@@ -35,11 +35,11 @@
 
         @Test
         func `a response that is not stored or not indexed builds one new header list`() {
-            Self.record("IETF.RFC.`9110`.Message.Response.noStore()", expected: 1) {
-                Benchmark.consume(Self.page.noStore())
+            Self.record("IETF.RFC.`9110`.Message.Response.unstored()", expected: 1) {
+                Benchmark.consume(Self.page.unstored())
             }
-            Self.record("IETF.RFC.`9110`.Message.Response.noIndex()", expected: 1) {
-                Benchmark.consume(Self.page.noIndex())
+            Self.record("IETF.RFC.`9110`.Message.Response.unindexed()", expected: 1) {
+                Benchmark.consume(Self.page.unindexed())
             }
         }
 
