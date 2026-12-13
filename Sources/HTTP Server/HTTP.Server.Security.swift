@@ -53,7 +53,7 @@ extension HTTP.Server.Security {
             ),
             referrer: .strictOriginWhenCrossOrigin,
             opener: .init(.sameOrigin),
-            framing: .deny
+            framing: .forbidden
         )
     }
 

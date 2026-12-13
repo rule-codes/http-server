@@ -37,7 +37,7 @@ struct `Site Tests` {
     @Test
     func `a site on plain HTTP sends no Strict-Transport-Security`() {
         var answer = Answer(text: "hi")
-        answer.secure(HTTP.Server.Security(transport: nil, content: Self.policy, opener: .init(.sameOrigin), framing: .deny))
+        answer.secure(HTTP.Server.Security(transport: nil, content: Self.policy, opener: .init(.sameOrigin), framing: .forbidden))
         #expect(field(answer, "Strict-Transport-Security").isEmpty)
         #expect(field(answer, "X-Frame-Options") == ["DENY"])
         #expect(field(answer, "Cross-Origin-Opener-Policy") == ["same-origin"])
