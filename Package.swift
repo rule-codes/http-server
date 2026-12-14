@@ -14,10 +14,12 @@ let package = Package(
     products: [
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
         .library(name: "HTTP Server Hummingbird", targets: ["HTTP Server Hummingbird"]),
+        .library(name: "HTTP Server Test", targets: ["HTTP Server Test"]),
         .library(name: "HTTP Server Test Support", targets: ["HTTP Server Test Support"]),
     ],
     traits: [
-        .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response")
+        .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response"),
+        .trait(name: "Test", description: "HTTP Server Test: the snapshot strategy of an HTTP exchange, over the package test"),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
@@ -26,6 +28,10 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9111", branch: "main", traits: ["Coder"]),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9112", branch: "main", traits: ["Coder"]),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-6265", branch: "main"),
+        .package(url: "https://github.com/rule-codes/test", branch: "main"),
+        .package(url: "https://github.com/rule-codes/tests", branch: "main", traits: ["SwiftSyntax"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1035", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1951", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-21320", branch: "main"),
@@ -66,6 +72,8 @@ let package = Package(
                 .product(name: "IETF RFC 6797", package: "ietf-rfc-6797"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "IETF RFC 9111", package: "ietf-rfc-9111"),
+                .product(name: "IETF RFC 9112", package: "ietf-rfc-9112"),
+                .product(name: "IETF RFC 6265", package: "ietf-rfc-6265"),
                 .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP3", package: "w3c-csp3"),
@@ -104,6 +112,13 @@ let package = Package(
                 .target(name: "HTTP Server")
             ]
         ),
+        .target(
+            name: "HTTP Server Test",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "Test", package: "test"),
+            ]
+        ),
         .testTarget(
             name: "HTTP Server Tests",
             dependencies: [
@@ -111,6 +126,7 @@ let package = Package(
                 .product(name: "ISO 21320", package: "iso-21320"),
                 .target(name: "HTTP Server"),
                 .target(name: "HTTP Server Test Support"),
+                .target(name: "HTTP Server Test"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http-router"),
@@ -120,6 +136,9 @@ let package = Package(
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP3", package: "w3c-csp3"),
                 .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
+                .product(name: "IETF RFC 6265", package: "ietf-rfc-6265"),
+                .product(name: "Test", package: "test"),
+                .product(name: "Tests Inline Snapshot", package: "tests"),
             ]
         ),
         .testTarget(
