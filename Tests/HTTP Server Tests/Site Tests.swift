@@ -87,6 +87,17 @@ struct `Site Tests` {
     }
 
     @Test
+    func `a request reads an asset by its path with GET or HEAD, and with no other method`() throws {
+        let assets = HTTP.Server.Assets([HTTP.Server.Asset(path: "/icon.png", type: IETF.RFC.`9110`.MediaType("image", "png"), content: [])])
+        func asked(_ method: HTTP.Method, _ target: Swift.String) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
+            IETF.RFC.`9110`.Message.Request(method: method, target: .init(unchecked: target), headers: [], content: nil)
+        }
+        #expect(assets.answer(asked(.get, "/icon.png?v=1"))?.status == .ok)
+        #expect(assets.answer(asked(.head, "/icon.png"))?.status == .ok)
+        #expect(assets.answer(asked(.post, "/icon.png")) == nil)
+    }
+
+    @Test
     func `the www name and each alias move permanently to the same target on the canonical host`() throws {
         let canonical = try #require(HTTP.Server.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law/"), aliases: ["Rule-Law.nl"]))
         func asked(_ host: String) throws -> IETF.RFC.`9110`.Message.Request<[Byte]> {

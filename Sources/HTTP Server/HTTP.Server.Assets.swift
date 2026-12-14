@@ -32,3 +32,10 @@ extension HTTP.Server.Assets {
         return IETF.RFC.`9110`.Message.Response<[Byte]>(text: "Not found\n", status: .notFound)
     }
 }
+
+extension HTTP.Server.Assets {
+    public func answer<Content>(_ request: IETF.RFC.`9110`.Message.Request<Content>) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
+        guard request.method == .get || request.method == .head, let path = request.target.path else { return nil }
+        return answer(path.description)
+    }
+}
