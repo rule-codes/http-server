@@ -31,6 +31,8 @@ extension HTTP.Server.Delivery {
 
 extension HTTP.Server.Delivery {
 
+    // swift-linter:disable:next lock without reason
+    // REASON: caches gzipped response bodies, read on the synchronous per-response compression path and by a synchronous initializer, which would pay a hop per response.
     static let kept = Mutex<[String: [Byte]]>([:])
 
     static func gzipped(_ body: [Byte], tag: String) -> [Byte] {
