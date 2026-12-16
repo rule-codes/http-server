@@ -30,9 +30,9 @@ extension HTTP.Server {
         return field.prefix { $0 != ":" }.lowercased()
     }
 
-    static let robots = IETF.RFC.`9110`.Field.Name(unchecked: Google.Robots.Meta.Tag.header)
+    static let robots = IETF.RFC.`9110`.Field.Name(unchecked: Google.RobotsMetaTag.header)
 
-    static let noindex = Google.Robots.Meta.Tag([.noindex]).description
+    static let noindex = Google.RobotsMetaTag([.noindex]).description
 
     static let unindexed = IETF.RFC.`9110`.Field(name: robots, value: IETF.RFC.`9110`.Field.Value(unchecked: noindex))
 
