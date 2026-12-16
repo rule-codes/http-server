@@ -69,7 +69,7 @@
             // REASON: Request.collectBody(upTo:) throws untyped
             do {
                 let buffer = try await request.collectBody(upTo: limit(type))
-                content = [Byte](bitPatterns: Array(buffer.readableBytesView))
+                content = [Byte](bitPatterns: buffer.readableBytesView)
             } catch {
                 return Received(answer: .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge)), body: request.body)
             }
