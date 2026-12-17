@@ -1,0 +1,329 @@
+#if Socket && !os(Windows)
+    import Async_Promise
+    import Byte
+    import HTTP
+    import HTTP_Server
+    import HTTP_Server_Socket
+    import IETF_RFC_3986
+    import IETF_RFC_9110
+    import Synchronization
+    import Testing
+
+    final class Events: Sendable {
+        let kept = Mutex<[HTTP.Server.Event]>([])
+
+        var all: [HTTP.Server.Event] { kept.withLock { $0 } }
+
+        func log(_ event: HTTP.Server.Event) {
+            kept.withLock { $0.append(event) }
+        }
+
+        func port() async throws(Unstarted) -> Int {
+            for _ in 0..<500 {
+                for case .started(_, let port) in all { return port }
+                do {
+                    try await Task.sleep(for: .milliseconds(10))
+                } catch {
+                    throw Unstarted()
+                }
+            }
+            throw Unstarted()
+        }
+
+        struct Unstarted: Swift.Error {}
+    }
+
+    func plain(_ text: String) -> IETF.RFC.`9110`.Message.Response<[Byte]> {
+        IETF.RFC.`9110`.Message.Response(
+            status: .ok,
+            headers: [IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: "text/plain"))],
+            content: [Byte](utf8: text)
+        )
+    }
+
+    @Suite(.timeLimit(.minutes(1))) struct `Serve Tests` {
+        @Test
+        func `serve listens on the port it reports, answers, logs the path without its query, and stops when cancelled`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in plain("hello \(request.target.reference ?? "")") })
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /apps?token=secret HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            let answer = await socket.read(until: "hello /apps?token=secret")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 200"))
+            #expect(events.all.contains { if case .answered("GET", "/apps", 200, _) = $0 { true } else { false } })
+            #expect(!events.all.description.contains("secret"))
+            server.cancel()
+            try await server.value
+            #expect(events.all.last == .stopped)
+        }
+
+        @Test
+        func `a port another server holds is refused as unbound`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })
+            let first = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { first.cancel() }
+            let port = try await events.port()
+            let second = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }, answer: { _ in plain("second") })
+            do throws(HTTP.Server.Responder.Error) {
+                try await second.serve(host: "127.0.0.1", port: .init(UInt16(port)))
+                Issue.record("a second server listened on a held port")
+            } catch {
+                guard case .unbound(_, port, _) = error else {
+                    Issue.record("expected unbound, got \(error)")
+                    return
+                }
+            }
+        }
+
+        @Test
+        func `work beside a server is cancelled and awaited when the server stops on its own`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })
+            let first = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { first.cancel() }
+            let port = try await events.port()
+            let ended = Async.Gate()
+            let second = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }, answer: { _ in plain("second") })
+            do throws(HTTP.Server.Responder.Error) {
+                try await second.serve(
+                    host: "127.0.0.1",
+                    port: .init(UInt16(port)),
+                    beside: [
+                        {
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(3_600)) } catch { break }
+                            }
+                            ended.open()
+                        }
+                    ]
+                )
+                Issue.record("a second server listened on a held port")
+            } catch {
+                #expect(ended.isOpen)
+            }
+        }
+
+        @Test
+        func `an answer over the time limit is cut off with 503 and logged, though it ignores cancellation`() async throws {
+            let events = Events()
+            let release = Async.Gate()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                deadline: .milliseconds(200),
+                log: events.log,
+                answer: { _ in
+                    await release.wait()
+                    return plain("late")
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer {
+                release.open()
+                server.cancel()
+            }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            let clock = ContinuousClock()
+            let started = clock.now
+            socket.send("GET /slow HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            let answer = await socket.read(until: "\r\n\r\n")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 503"))
+            #expect(clock.now - started < .seconds(5))
+            #expect(events.all.contains { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
+        }
+
+        @Test
+        func `a streamed answer is written chunk by chunk, unbuffered, and outlives the time limit`() async throws {
+            let events = Events()
+            let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                deadline: .milliseconds(200),
+                log: events.log,
+                answer: { _ in
+                    .streamed(
+                        IETF.RFC.`9110`.Message.Response(
+                            status: .ok,
+                            headers: [IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: "text/event-stream"))],
+                            content: chunks
+                        )
+                    )
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("POST /events HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
+            continuation.yield([Byte](utf8: "data: one\n\n"))
+            let first = await socket.read(until: "data: one")
+            #expect(first.hasPrefix("HTTP/1.1 200"))
+            let head = first.lowercased()
+            #expect(head.contains("x-accel-buffering: no"))
+            #expect(head.contains("cache-control: no-store"))
+            #expect(head.contains("content-type: text/event-stream"))
+            try await Task.sleep(for: .milliseconds(400))
+            continuation.yield([Byte](utf8: "data: two\n\n"))
+            continuation.finish()
+            let rest = await socket.read(until: "data: two")
+            socket.close()
+            #expect(rest.contains("data: two"))
+            #expect(!events.all.contains { if case .cut = $0 { true } else { false } })
+        }
+
+        @Test
+        func `a client that leaves an idle stream ends it`() async throws {
+            let events = Events()
+            let ended = Async.Gate()
+            let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+            continuation.onTermination = { _ in ended.open() }
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in
+                    .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks))
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            continuation.yield([Byte](utf8: "data: hello\n\n"))
+            _ = await socket.read(until: "data: hello")
+            socket.close()
+            let clock = ContinuousClock()
+            let started = clock.now
+            while !ended.isOpen, clock.now - started < .seconds(5) {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(ended.isOpen)
+        }
+        @Test
+        func `a request reaches the answer as an RFC 9110 request, with its host, and its answer goes back`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 8 },
+                log: events.log,
+                answer: { request in
+                    let host = request.headers[.host].first?.rawValue ?? ""
+                    return plain("\(request.method.rawValue) \(host) \((request.content ?? []).count)")
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("POST /apps HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\nfour")
+            let answer = await socket.read(until: "POST localhost 4")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 200"))
+            #expect(answer.lowercased().contains("content-type: text/plain"))
+            #expect(answer.hasSuffix("POST localhost 4"))
+        }
+
+        @Test
+        func `a body over the limit is refused with 413 and never reaches the answer`() async throws {
+            let events = Events()
+            let reached = Async.Gate()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 8 },
+                log: events.log,
+                answer: { _ in
+                    reached.open()
+                    return plain("reached")
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("POST /apps HTTP/1.1\r\nHost: localhost\r\nContent-Length: 21\r\n\r\nmore than eight bytes")
+            let answer = await socket.read(until: "\r\n\r\n")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 413"))
+            #expect(!reached.isOpen)
+        }
+
+        @Test
+        func `one connection carries several requests, one after the other`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in plain("at \(request.target.reference ?? "")") })
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /one HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            let first = await socket.read(until: "at /one")
+            socket.send("GET /two HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            let second = await socket.read(until: "at /two")
+            socket.close()
+            #expect(first.hasPrefix("HTTP/1.1 200"))
+            #expect(second.contains("at /two"))
+        }
+
+        @Test
+        func `a request that is open when the task is cancelled still gets its whole answer`() async throws {
+            let events = Events()
+            let arrived = Async.Gate()
+            let release = Async.Gate()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in
+                    arrived.open()
+                    await release.wait()
+                    return plain("whole answer")
+                }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /open HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            await arrived.wait()
+            server.cancel()
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(events.all.last != .stopped)
+            release.open()
+            let answer = await socket.read(until: "whole answer")
+            try await server.value
+            let rest = await socket.read(until: "never sent")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 200"))
+            #expect(answer.hasSuffix("whole answer"))
+            #expect(answer.lowercased().contains("connection: close"))
+            #expect(rest.isEmpty)
+            #expect(events.all.contains { if case .answered("GET", "/open", 200, _) = $0 { true } else { false } })
+            #expect(events.all.last == .stopped)
+        }
+
+        @Test
+        func `an open stream ends when the task is cancelled, so the server stops`() async throws {
+            let events = Events()
+            let ended = Async.Gate()
+            let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+            continuation.onTermination = { _ in ended.open() }
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) }
+            )
+            let server = Task { try await responder.serve(host: "127.0.0.1", port: .init(0)) }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            continuation.yield([Byte](utf8: "data: hello\n\n"))
+            _ = await socket.read(until: "data: hello")
+            server.cancel()
+            try await server.value
+            socket.close()
+            #expect(ended.isOpen)
+            #expect(events.all.last == .stopped)
+        }
+    }
+#endif

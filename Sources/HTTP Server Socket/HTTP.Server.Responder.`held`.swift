@@ -1,0 +1,141 @@
+#if Socket && !os(Windows)
+    import Async_Deadline
+    import Byte
+    import Cardinal
+    import HTTP
+    import HTTP_Server
+    import IETF_RFC_9110
+    import IETF_RFC_9112
+    import Socket
+    import Stream
+
+    extension HTTP.Server.Responder {
+        typealias Messages = Stream.Messages<Socket.Reader, IETF.RFC.`9112`.Connection.Server.Decoder>
+
+        static let held = Cardinal(UInt(128 * 1024))
+
+        func converse(_ connection: consuming Socket.Connection, _ id: Int, _ exchanges: Exchanges) async {
+            var messages = Messages(connection.reader, IETF.RFC.`9112`.Connection.Server.Decoder(), limit: Self.held)
+            var writer = connection.writer
+            conversation: while exchanges.idle(id) {
+                let head: IETF.RFC.`9112`.Request.Head
+                do throws(Messages.Failure) {
+                    guard case .head(let next) = try await messages.next() else { break conversation }
+                    head = next
+                } catch {
+                    break conversation
+                }
+                guard exchanges.busy(id) else { break conversation }
+                let clock = ContinuousClock()
+                let started = clock.now
+                let method = head.line.method
+                let target = head.line.target.semantic
+                let path = Swift.String((target.reference ?? "/").prefix { $0 != "?" && $0 != "#" })
+                let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
+                let limit = limit(type)
+                var content: [Byte] = []
+                var over = false
+                body: while true {
+                    let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+                    do throws(Messages.Failure) {
+                        event = try await messages.next()
+                    } catch {
+                        break conversation
+                    }
+                    switch event {
+                    case .body(let bytes):
+                        guard !over else { continue }
+                        if content.count + bytes.count > limit {
+                            over = true
+                            content = []
+                        } else {
+                            content.append(contentsOf: bytes)
+                        }
+
+                    case .end:
+                        break body
+
+                    case .head, nil:
+                        break conversation
+                    }
+                }
+                let closing = !messages.decoder.connection.isReusable || head.line.version < IETF.RFC.`9112`.Version.value
+                let request = IETF.RFC.`9110`.Message.Request(
+                    method: method,
+                    target: target,
+                    headers: head.headers,
+                    content: content.isEmpty ? nil : content
+                )
+                let answered: HTTP.Server.Answer? =
+                    if over {
+                        .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge))
+                    } else {
+                        await Async.Deadline.value(within: deadline, otherwise: nil as HTTP.Server.Answer?) { [answer] in
+                            await answer(request)
+                        }
+                    }
+                let ending = closing || exchanges.stopping
+                switch answered {
+                case nil:
+                    log(.cut(method: method.description, path: path, after: deadline))
+                    let refused = IETF.RFC.`9110`.Message.Response<[Byte]>(
+                        status: .serviceUnavailable,
+                        headers: [HTTP.Server.Responder.unstored]
+                    )
+                    guard await Self.write(refused, answering: method, closing: ending, to: &writer) else { break conversation }
+
+                case .whole(let whole):
+                    guard await Self.write(whole, answering: method, closing: ending, to: &writer) else { break conversation }
+                    log(.answered(method: method.description, path: path, status: whole.status.code, after: clock.now - started))
+
+                case .streamed(let streamed):
+                    log(.answered(method: method.description, path: path, status: streamed.status.code, after: clock.now - started))
+                    exchanges.streaming(id)
+                    await stream(streamed, answering: method, reading: messages, writing: writer)
+                    return
+                }
+                if ending { break conversation }
+            }
+            await writer.close()
+            await messages.surrender().close()
+        }
+    }
+
+    extension HTTP.Server.Responder {
+        static let unstored = IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store"))
+
+        static let close = IETF.RFC.`9110`.Field(name: .connection, value: IETF.RFC.`9110`.Field.Value(unchecked: "close"))
+
+        static func write(
+            _ answer: IETF.RFC.`9110`.Message.Response<[Byte]>,
+            answering method: IETF.RFC.`9110`.Method,
+            closing: Bool,
+            to writer: inout Socket.Writer
+        ) async -> Bool {
+            var response = IETF.RFC.`9112`.Message.Response(answer)
+            let status = response.status.code
+            let bodiless = response.status.isInformational || status == 204 || status == 304
+            if !bodiless, response.headers[.contentLength].isEmpty, response.headers[.transferEncoding].isEmpty {
+                response.headers.append(
+                    IETF.RFC.`9110`.Field(
+                        name: .contentLength,
+                        value: IETF.RFC.`9110`.Field.Value(unchecked: "\((answer.content ?? []).count)")
+                    )
+                )
+            }
+            if closing { response.headers.append(close) }
+            var bytes: [Byte] = []
+            do throws(IETF.RFC.`9112`.Response.Head.Error) {
+                try response.serialize(answering: method, into: &bytes)
+            } catch {
+                return false
+            }
+            do throws(Socket.Failure) {
+                try await writer.write(bytes.span)
+            } catch {
+                return false
+            }
+            return true
+        }
+    }
+#endif

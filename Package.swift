@@ -14,10 +14,12 @@ let package = Package(
     products: [
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
         .library(name: "HTTP Server Hummingbird", targets: ["HTTP Server Hummingbird"]),
+        .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
         .library(name: "HTTP Server Test Support", targets: ["HTTP Server Test Support"]),
     ],
     traits: [
-        .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response")
+        .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response"),
+        .trait(name: "Socket", description: "A responder that serves HTTP/1.1 over socket, stream and RFC 9112, built from the same function"),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
@@ -39,6 +41,24 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/whatwg-html", branch: "main"),
         .package(url: "https://github.com/rule-codes/google-robots-meta-tag", branch: "main"),
         .package(url: "https://github.com/rule-codes/terminal", branch: "main"),
+        .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ownership", branch: "main"),
+        .package(url: "https://github.com/rule-codes/stream", branch: "main"),
+        .package(url: "https://github.com/rule-codes/io", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ip-address", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/socket",
+            branch: "main",
+            traits: [
+                .trait(name: "Event", condition: .when(traits: ["Socket"])),
+                .trait(name: "IPAddress", condition: .when(traits: ["Socket"])),
+            ]
+        ),
+        .package(
+            url: "https://github.com/rule-codes/ietf-rfc-9112",
+            branch: "main",
+            traits: [.defaults, .trait(name: "Coder", condition: .when(traits: ["Socket"]))]
+        ),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0"),
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.28.1"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
@@ -99,6 +119,32 @@ let package = Package(
             ]
         ),
         .target(
+            name: "HTTP Server Socket",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "Async Deadline", package: "async"),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "HTTP", package: "http"),
+                .product(
+                    name: "ISO 9945 Kernel Terminal",
+                    package: "iso-9945",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux])
+                ),
+                .product(name: "Terminal", package: "terminal"),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "IETF RFC 9112", package: "ietf-rfc-9112"),
+                .product(name: "Cardinal", package: "cardinal"),
+                .product(name: "IO", package: "io"),
+                .product(name: "IP Address", package: "ip-address"),
+                .product(name: "Ownership", package: "ownership"),
+                .product(name: "Socket", package: "socket"),
+                .product(name: "Socket Event", package: "socket"),
+                .product(name: "Socket IP Address", package: "socket"),
+                .product(name: "Stream", package: "stream"),
+            ]
+        ),
+        .target(
             name: "HTTP Server Test Support",
             dependencies: [
                 .target(name: "HTTP Server")
@@ -136,6 +182,18 @@ let package = Package(
                 .product(name: "Hummingbird", package: "hummingbird"),
                 .product(name: "HummingbirdTesting", package: "hummingbird"),
                 .product(name: "ServiceLifecycleTestKit", package: "swift-service-lifecycle"),
+            ]
+        ),
+        .testTarget(
+            name: "HTTP Server Socket Tests",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .target(name: "HTTP Server Socket"),
+                .product(name: "Async Promise", package: "async"),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "HTTP", package: "http"),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
             ]
         ),
     ],

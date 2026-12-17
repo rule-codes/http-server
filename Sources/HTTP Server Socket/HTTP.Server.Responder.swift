@@ -1,0 +1,51 @@
+#if Socket && !os(Windows)
+    public import Byte
+    public import HTTP
+    public import HTTP_Server
+    public import IETF_RFC_9110
+    import ISO_9945_Kernel_Terminal
+    import Terminal
+
+    extension HTTP.Server {
+        public struct Responder: Sendable {
+            public let limit: @Sendable (IETF.RFC.`9110`.MediaType?) -> Int
+
+            public let deadline: Duration
+
+            public let answer: @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
+
+            public let log: @Sendable (Event) -> Void
+
+            public init(
+                limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
+                deadline: Duration = HTTP.Server.Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.stderr,
+                answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
+            ) {
+                self.limit = limit
+                self.deadline = deadline
+                self.log = log
+                self.answer = answer
+            }
+
+            public init(
+                limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
+                deadline: Duration = HTTP.Server.Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.stderr,
+                answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
+            ) {
+                self.init(limit: limit, deadline: deadline, log: log) { request in .whole(await answer(request)) }
+            }
+        }
+    }
+
+    extension HTTP.Server.Responder {
+        public static let deadline: Duration = .seconds(30)
+
+        public static let stderr: @Sendable (HTTP.Server.Event) -> Void = { event in
+            do throws(ISO.`9945`.Kernel.IO.Write.Error) {
+                try Terminal.Stream.stderr.write([Byte](utf8: "\(event)\n"))
+            } catch {}
+        }
+    }
+#endif
