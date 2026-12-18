@@ -1,5 +1,5 @@
 #if Hummingbird
-    import Async_Deadline
+    import Clock_Concurrency
     public import Byte
     public import HTTP
     import HTTPTypes
@@ -93,9 +93,12 @@
             let started = clock.now
             let method = request.method.description
             let path = String((request.head.path ?? "/").prefix { $0 != "?" && $0 != "#" })
-            let received = await Async.Deadline.value(within: deadline, otherwise: nil as Received?) {
-                await receive(request)
-            }
+            let received =
+                (try? await clock.within(deadline) { () async throws(CancellationError) -> Received? in
+                    let received = await receive(request)
+                    if Task.isCancelled { throw CancellationError() }
+                    return received
+                }) ?? nil
             guard let received else {
                 log(.cut(method: method, path: path, after: deadline))
                 return Response(status: .serviceUnavailable, headers: [.cacheControl: "no-store"])

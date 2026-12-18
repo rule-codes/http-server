@@ -1,5 +1,5 @@
 #if Socket && !os(Windows)
-    import Async_Deadline
+    import Clock_Concurrency
     import Byte
     import Cardinal
     import HTTP
@@ -70,9 +70,11 @@
                     if over {
                         .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge))
                     } else {
-                        await Async.Deadline.value(within: deadline, otherwise: nil as HTTP.Server.Answer?) { [answer] in
-                            await answer(request)
-                        }
+                        (try? await ContinuousClock().within(deadline) { () async throws(CancellationError) -> HTTP.Server.Answer? in
+                            let answered = await answer(request)
+                            if Task.isCancelled { throw CancellationError() }
+                            return answered
+                        }) ?? nil
                     }
                 let ending = closing || exchanges.stopping
                 switch answered {

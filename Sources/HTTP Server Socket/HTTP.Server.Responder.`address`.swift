@@ -82,8 +82,8 @@
             } catch {
                 return nil
             }
-            if let address = parsed.ipv4Address { return Socket.Address(.v4(address), port: port) }
-            if let address = parsed.ipv6Address { return Socket.Address(.v6(address), port: port) }
+            if let address = parsed.ipv4Address { return Socket.Address(.v4(address), port: IETF.RFC.`3986`.URI.Port(port)) }
+            if let address = parsed.ipv6Address { return Socket.Address(.v6(address), port: IETF.RFC.`3986`.URI.Port(port)) }
             return nil
         }
 

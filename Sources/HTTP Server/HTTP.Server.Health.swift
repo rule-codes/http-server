@@ -1,5 +1,5 @@
-import Async_Deadline
 public import Byte
+import Clock_Concurrency
 public import HTTP
 public import IETF_RFC_9110
 
@@ -22,7 +22,11 @@ extension HTTP.Server.Health {
         await withTaskGroup(of: Bool.self) { group in
             for probe in probes {
                 group.addTask {
-                    await Async.Deadline.value(within: probe.deadline, otherwise: false, of: probe.check)
+                    (try? await ContinuousClock().within(probe.deadline) { () async throws(CancellationError) in
+                        let passed = await probe.check()
+                        if Task.isCancelled { throw CancellationError() }
+                        return passed
+                    }) ?? false
                 }
             }
             while let passed = await group.next() {

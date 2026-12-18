@@ -24,6 +24,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/http", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
@@ -78,7 +79,7 @@ let package = Package(
             name: "HTTP Server",
             dependencies: [
                 .target(name: "HTTP Server Gzip"),
-                .product(name: "Async Deadline", package: "async"),
+                .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
@@ -100,7 +101,7 @@ let package = Package(
             name: "HTTP Server Hummingbird",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .product(name: "Async Deadline", package: "async"),
+                .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http"),
                 .product(
@@ -122,7 +123,7 @@ let package = Package(
             name: "HTTP Server Socket",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .product(name: "Async Deadline", package: "async"),
+                .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http"),
                 .product(
