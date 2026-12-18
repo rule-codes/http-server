@@ -13,7 +13,7 @@
         // swift-linter:disable:next raw concept
         // REASON: a bind address as the products give it, an IP literal, not a URI's host
         public func serve(host: Swift.String, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
-            guard let address = Self.address(host: host, port: port.value) else {
+            guard let address = Self.address(host: host, port: port) else {
                 throw .unbound(host: host, port: Int(port.value), reason: "\(host) is not an IP address")
             }
             let io: IO<Socket.Capabilities>
@@ -73,8 +73,8 @@
 
     extension HTTP.Server.Responder {
         // swift-linter:disable:next raw concept
-        // REASON: the port as the kernel's socket addresses take it, 16 bits
-        static func address(host: Swift.String, port: UInt16) -> Socket.Address? {
+        // REASON: a bind address as the products give it, an IP literal, not a URI's host
+        static func address(host: Swift.String, port: IETF.RFC.`3986`.URI.Port) -> Socket.Address? {
             let text = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
             let parsed: IETF.RFC.`3986`.URI.Host
             do throws(IETF.RFC.`3986`.URI.Host.Error) {
