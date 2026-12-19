@@ -5,8 +5,7 @@
 
     extension HTTP.Server.Responder {
         final class Exchanges: Sendable {
-            // swift-linter:disable:next lock without reason
-            // REASON: the accept loop, each connection's task and the stop read and change the phases together; a stop must see every task and cancel the idle ones in one step, and no call waits while it holds the lock.
+            // SAFETY: the accept loop, each connection's task and the stop read and change the phases together; a stop must see every task and cancel the idle ones in one step, and no call waits while it holds the lock.
             let state = Mutex(State())
         }
     }
