@@ -1,4 +1,5 @@
 public import HTTP_Server
+import IANA_Media_Types
 
 extension HTTP.Server.Crawl {
     public struct Page: Sendable {
@@ -26,12 +27,12 @@ extension HTTP.Server.Crawl.Page {
     public var status: IETF.RFC.`9110`.Status { response.status }
 
     public var type: IETF.RFC.`9110`.MediaType? {
-        response.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
+        response.headers[.contentType].first.flatMap { try? IETF.RFC.`9110`.MediaType($0.text) }
     }
 
     public var isPage: Bool { Self.isPage(response) }
 
-    public var isData: Bool { type.map { $0.type.lowercased() == "application" && $0.subtype.lowercased() == "json" } ?? false }
+    public var isData: Bool { type.map(IETF.RFC.`9110`.MediaRange(.json).contains) ?? false }
 
     public var indexed: Bool {
         status == .ok && isPage && response.isIndexed && !meta("robots").contains { $0.contains("noindex") }
@@ -92,8 +93,8 @@ extension HTTP.Server.Crawl.Page {
     }
 
     static func isPage(_ response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> Bool {
-        response.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
-            .map { $0.type.lowercased() == "text" && $0.subtype.lowercased() == "html" } ?? false
+        response.headers[.contentType].first.flatMap { try? IETF.RFC.`9110`.MediaType($0.text) }
+            .map(IETF.RFC.`9110`.MediaRange(.html).contains) ?? false
     }
 
     static func text(of response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> String {

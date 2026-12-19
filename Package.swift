@@ -28,6 +28,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/http", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
+        .package(url: "https://github.com/rule-codes/iana-media-types", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9111", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1035", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1951", branch: "main"),
@@ -92,6 +93,7 @@ let package = Package(
                 .product(name: "IETF RFC 6265", package: "ietf-rfc-6265"),
                 .product(name: "IETF RFC 6797", package: "ietf-rfc-6797"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "IANA Media Types", package: "iana-media-types"),
                 .product(name: "IETF RFC 9111", package: "ietf-rfc-9111"),
                 .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
@@ -158,7 +160,8 @@ let package = Package(
         .target(
             name: "HTTP Server Test Support",
             dependencies: [
-                .target(name: "HTTP Server")
+                .target(name: "HTTP Server"),
+                .product(name: "IANA Media Types", package: "iana-media-types"),
             ]
         ),
         .testTarget(
@@ -174,6 +177,7 @@ let package = Package(
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "IANA Media Types", package: "iana-media-types"),
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP3", package: "w3c-csp3"),
                 .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),

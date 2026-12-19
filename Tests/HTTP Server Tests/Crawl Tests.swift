@@ -2,6 +2,7 @@ import Byte
 import HTTP
 import HTTP_Server
 import HTTP_Server_Test_Support
+import IANA_Media_Types
 import IETF_RFC_9110
 import Testing
 
@@ -12,7 +13,7 @@ struct `Crawl Tests` {
     static func page(_ head: String, _ body: String, indexed: Bool = true) -> Answer {
         var answer = Answer(
             status: .ok,
-            type: IETF.RFC.`9110`.MediaType("text", "html", parameters: ["charset": "utf-8"]),
+            type: .html.utf8,
             content: [Byte](utf8: "<html><head>\(head)</head><body>\(body)</body></html>")
         )
         if !indexed { answer.unindex() }
@@ -45,7 +46,7 @@ struct `Crawl Tests` {
 
         case "/hidden": return page(#"<link rel="canonical" href="\#(o)/hidden">"#, "", indexed: false)
 
-        case "/api": return Answer(status: .ok, type: IETF.RFC.`9110`.MediaType("application", "json"), content: [Byte](utf8: "{}"))
+        case "/api": return Answer(status: .ok, type: .json, content: [Byte](utf8: "{}"))
 
         case "/moved": return Answer(moved: "/")
 

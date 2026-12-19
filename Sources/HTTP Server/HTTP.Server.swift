@@ -1,6 +1,7 @@
 import Byte
 import Google_Robots_Meta_Tag
 public import HTTP
+import IANA_Media_Types
 public import IETF_RFC_9110
 import IETF_RFC_9111
 
@@ -37,14 +38,13 @@ extension HTTP.Server {
     static let unindexed = IETF.RFC.`9110`.Field(name: robots, value: IETF.RFC.`9110`.Field.Value(unchecked: noindex))
 
     public static func isListable(_ type: IETF.RFC.`9110`.MediaType) -> Bool {
-        let type = (type.type.lowercased(), type.subtype.lowercased())
-        return type == ("text", "html") || type == ("application", "json")
+        [IETF.RFC.`9110`.MediaType.html, .json].contains { $0.type == type.type && $0.subtype == type.subtype }
     }
 
     static func isListable(_ value: IETF.RFC.`9110`.Field.Value) -> Bool {
         if value == html.value || value == json.value { return true }
         if value == text.value { return false }
-        return IETF.RFC.`9110`.MediaType(parsing: value.text).map(isListable) ?? false
+        return (try? IETF.RFC.`9110`.MediaType(value.text)).map(isListable) ?? false
     }
 
     static func forbidsIndex(_ directives: String) -> Bool {
@@ -59,11 +59,11 @@ extension HTTP.Server {
 }
 
 extension HTTP.Server {
-    static let html = content(IETF.RFC.`9110`.MediaType("text", "html", parameters: ["charset": "utf-8"]))
+    static let html = content(.html.utf8)
 
-    static let json = content(IETF.RFC.`9110`.MediaType("application", "json", parameters: ["charset": "utf-8"]))
+    static let json = content(.json.utf8)
 
-    static let text = content(IETF.RFC.`9110`.MediaType("text", "plain", parameters: ["charset": "utf-8"]))
+    static let text = content(.plain.utf8)
 
     static let unstored = IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store"))
 
@@ -76,7 +76,7 @@ extension HTTP.Server {
     static let personal = caching { $0.noStore = true }
 
     static func content(_ type: IETF.RFC.`9110`.MediaType) -> IETF.RFC.`9110`.Field {
-        IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: type.value))
+        IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: type.description))
     }
 
     static func caching(_ control: IETF.RFC.`9111`.Cache.Control) -> IETF.RFC.`9110`.Field {

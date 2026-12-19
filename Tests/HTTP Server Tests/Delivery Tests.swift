@@ -1,5 +1,6 @@
 import Byte
 import HTTP_Server
+import IANA_Media_Types
 import IETF_RFC_1951
 import IETF_RFC_9110
 import ISO_21320

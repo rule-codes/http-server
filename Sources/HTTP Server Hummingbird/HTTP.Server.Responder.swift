@@ -66,7 +66,7 @@
                     return Received(answer: .whole(IETF.RFC.`9110`.Message.Response(status: .badRequest)), body: request.body)
                 }
             }
-            let type = request.headers[.contentType].flatMap { IETF.RFC.`9110`.MediaType(parsing: $0) }
+            let type = request.headers[.contentType].flatMap { try? IETF.RFC.`9110`.MediaType($0) }
             let content: [Byte]
             // swift-linter:disable:next do throws for typed catch
             // REASON: Request.collectBody(upTo:) throws untyped

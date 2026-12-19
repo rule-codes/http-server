@@ -1,6 +1,7 @@
 import Byte
 import HTTP
 import HTTP_Server
+import IANA_Media_Types
 import IETF_RFC_3986
 import IETF_RFC_7034
 import IETF_RFC_9110
@@ -45,8 +46,8 @@ struct `Site Tests` {
 
     @Test
     func `only pages and JSON documents are kept out of an index`() {
-        var page = Answer(status: .ok, type: IETF.RFC.`9110`.MediaType("text", "html", parameters: ["charset": "utf-8"]))
-        var data = Answer(status: .ok, type: IETF.RFC.`9110`.MediaType("application", "json"))
+        var page = Answer(status: .ok, type: .html.utf8)
+        var data = Answer(status: .ok, type: .json)
         var text = Answer(text: "hi")
         page.unindex()
         page.unindex()
@@ -73,7 +74,7 @@ struct `Site Tests` {
 
     @Test
     func `an asset answers its path, and an old fingerprint of it answers 404`() throws {
-        let type = IETF.RFC.`9110`.MediaType("text", "css")
+        let type = IETF.RFC.`9110`.MediaType.css
         let assets = HTTP.Server.Assets(
             [
                 HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path("/style.abc.css"), type: type, content: [Byte](utf8: "a{}"), lasting: true),
@@ -91,7 +92,7 @@ struct `Site Tests` {
 
     @Test
     func `a request reads an asset by its path with GET or HEAD, and with no other method`() throws {
-        let assets = HTTP.Server.Assets([HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path("/icon.png"), type: IETF.RFC.`9110`.MediaType("image", "png"), content: [])])
+        let assets = HTTP.Server.Assets([HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path("/icon.png"), type: .png, content: [])])
         func asked(_ method: HTTP.Method, _ target: Swift.String) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
             IETF.RFC.`9110`.Message.Request(method: method, target: .init(unchecked: target), headers: [], content: nil)
         }
