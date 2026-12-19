@@ -64,6 +64,13 @@ struct `Crawl Tests` {
     }
 
     @Test
+    func `a crawl stops at its page limit and reads llms.txt`() async {
+        let crawl = await HTTP.Server.Crawl(origin: Self.origin, limit: 2) { Self.site($0) }
+        #expect(crawl.pages.count == 2)
+        #expect(crawl.llms.contains("Not found"))
+    }
+
+    @Test
     func `each law names the page that breaks it`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         let found = Set(crawl.violations().map { "\($0.path.reference ?? "") \($0.law)" })

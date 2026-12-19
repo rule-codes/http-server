@@ -10,19 +10,23 @@ extension HTTP.Server {
 
         public let robots: IETF.RFC.`9309`.File
 
+        public let llms: String
+
         public init(
             origin: String,
             start: [IETF.RFC.`9110`.Target] = [IETF.RFC.`9110`.Target(unchecked: "/")],
             follows: @Sendable (_ path: IETF.RFC.`9110`.Target, _ on: Page) -> Bool = { path, _ in path.query == nil },
+            limit: Int = .max,
             answer: @Sendable (_ path: IETF.RFC.`9110`.Target) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
         ) async {
             self.origin = origin
             robots = IETF.RFC.`9309`.File(parsing: Page.text(of: await answer(IETF.RFC.`9110`.Target(unchecked: "/robots.txt"))))
+            llms = Page.text(of: await answer(IETF.RFC.`9110`.Target(unchecked: "/llms.txt")))
             let map = Page.text(of: await answer(IETF.RFC.`9110`.Target(unchecked: "/sitemap.xml")))
             sitemap = map.split(separator: "<loc>").dropFirst().map { Page.decoded(String($0.prefix { $0 != "<" })) }
             var pages: [IETF.RFC.`9110`.Target: Page] = [:]
             var queue = start + sitemap.map { Self.path($0, origin: origin) }
-            while !queue.isEmpty {
+            while !queue.isEmpty, pages.count < limit {
                 let path = queue.removeFirst()
                 guard pages[path] == nil else { continue }
                 let page = Page(path: path, origin: origin, response: await answer(path))
