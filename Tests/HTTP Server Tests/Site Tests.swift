@@ -75,20 +75,23 @@ struct `Site Tests` {
     func `an asset answers its path, and an old fingerprint of it answers 404`() throws {
         let type = IETF.RFC.`9110`.MediaType("text", "css")
         let assets = HTTP.Server.Assets(
-            [HTTP.Server.Asset(path: "/style.abc.css", type: type, content: [Byte](utf8: "a{}"), lasting: true), HTTP.Server.Asset(path: "/icon.png", type: type, content: [])],
+            [
+                HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path("/style.abc.css"), type: type, content: [Byte](utf8: "a{}"), lasting: true),
+                HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path("/icon.png"), type: type, content: []),
+            ],
             fingerprints: [HTTP.Server.Fingerprint(prefix: "/style.", suffix: ".css")]
         )
-        let current = try #require(assets.answer("/style.abc.css"))
+        let current = try #require(assets.answer(try IETF.RFC.`3986`.URI.Path("/style.abc.css")))
         #expect(current.status == .ok && current.content == [Byte](utf8: "a{}"))
         #expect(field(current, "Cache-Control") == ["max-age=31536000, public, immutable"])
-        #expect(field(try #require(assets.answer("/icon.png")), "Cache-Control").isEmpty)
-        #expect(assets.answer("/style.old.css")?.status == .notFound)
-        #expect(assets.answer("/other") == nil)
+        #expect(field(try #require(assets.answer(try IETF.RFC.`3986`.URI.Path("/icon.png"))), "Cache-Control").isEmpty)
+        #expect(assets.answer(try IETF.RFC.`3986`.URI.Path("/style.old.css"))?.status == .notFound)
+        #expect(assets.answer(try IETF.RFC.`3986`.URI.Path("/other")) == nil)
     }
 
     @Test
     func `a request reads an asset by its path with GET or HEAD, and with no other method`() throws {
-        let assets = HTTP.Server.Assets([HTTP.Server.Asset(path: "/icon.png", type: IETF.RFC.`9110`.MediaType("image", "png"), content: [])])
+        let assets = HTTP.Server.Assets([HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path("/icon.png"), type: IETF.RFC.`9110`.MediaType("image", "png"), content: [])])
         func asked(_ method: HTTP.Method, _ target: Swift.String) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
             IETF.RFC.`9110`.Message.Request(method: method, target: .init(unchecked: target), headers: [], content: nil)
         }

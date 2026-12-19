@@ -4,7 +4,7 @@ extension HTTP.Server {
     public struct Crawl: Sendable {
         public let origin: String
 
-        public let pages: [String: Page]
+        public let pages: [IETF.RFC.`9110`.Target: Page]
 
         public let sitemap: [String]
 
@@ -12,15 +12,15 @@ extension HTTP.Server {
 
         public init(
             origin: String,
-            start: [String] = ["/"],
-            follows: @Sendable (_ path: String, _ on: Page) -> Bool = { path, _ in !path.contains("?") },
-            answer: @Sendable (_ path: String) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
+            start: [IETF.RFC.`9110`.Target] = [IETF.RFC.`9110`.Target(unchecked: "/")],
+            follows: @Sendable (_ path: IETF.RFC.`9110`.Target, _ on: Page) -> Bool = { path, _ in path.query == nil },
+            answer: @Sendable (_ path: IETF.RFC.`9110`.Target) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
         ) async {
             self.origin = origin
-            robots = IETF.RFC.`9309`.File(parsing: Page.text(of: await answer("/robots.txt")))
-            let map = Page.text(of: await answer("/sitemap.xml"))
+            robots = IETF.RFC.`9309`.File(parsing: Page.text(of: await answer(IETF.RFC.`9110`.Target(unchecked: "/robots.txt"))))
+            let map = Page.text(of: await answer(IETF.RFC.`9110`.Target(unchecked: "/sitemap.xml")))
             sitemap = map.split(separator: "<loc>").dropFirst().map { Page.decoded(String($0.prefix { $0 != "<" })) }
-            var pages: [String: Page] = [:]
+            var pages: [IETF.RFC.`9110`.Target: Page] = [:]
             var queue = start + sitemap.map { Self.path($0, origin: origin) }
             while !queue.isEmpty {
                 let path = queue.removeFirst()
@@ -36,26 +36,24 @@ extension HTTP.Server {
 }
 
 extension HTTP.Server.Crawl {
-    public static func path(_ address: String, origin: String) -> String {
+    public static func path(_ address: String, origin: String) -> IETF.RFC.`9110`.Target {
         let rest = address.hasPrefix(origin) ? String(address.dropFirst(origin.count)) : address
-        return rest.isEmpty ? "/" : rest
+        return IETF.RFC.`9110`.Target(unchecked: rest.isEmpty ? "/" : rest)
     }
 
-    // swift-linter:disable:next raw concept
-    // REASON: a URL's path on the site, written with / and not a file path
-    public func address(_ path: String) -> String {
-        origin + (path == "/" ? "" : path)
+    public func address(_ path: IETF.RFC.`9110`.Target) -> String {
+        let text = path.reference ?? ""
+        return origin + (text == "/" ? "" : text)
     }
 
-    static func isLocal(_ path: String) -> Bool {
-        path.hasPrefix("/") && !path.hasPrefix("//")
+    static func isLocal(_ path: IETF.RFC.`9110`.Target) -> Bool {
+        let text = path.reference ?? ""
+        return text.hasPrefix("/") && !text.hasPrefix("//")
     }
 
-    public var indexed: [Page] { pages.values.filter(\.indexed).sorted { $0.path < $1.path } }
+    public var indexed: [Page] { pages.values.filter(\.indexed).sorted { ($0.path.reference ?? "") < ($1.path.reference ?? "") } }
 
-    // swift-linter:disable:next raw concept
-    // REASON: a URL's path on the site, written with / and not a file path
-    public func open(_ path: String) -> Bool {
+    public func open(_ path: IETF.RFC.`9110`.Target) -> Bool {
         let crawler: IETF.RFC.`9309`.User.Agent
         let target: IETF.RFC.`9309`.Path
         do throws(IETF.RFC.`9309`.User.Agent.Error) {
@@ -64,7 +62,7 @@ extension HTTP.Server.Crawl {
             return false
         }
         do throws(IETF.RFC.`9309`.Path.Error) {
-            target = try IETF.RFC.`9309`.Path(path)
+            target = try IETF.RFC.`9309`.Path(path.reference ?? "")
         } catch {
             return false
         }
@@ -80,7 +78,7 @@ extension HTTP.Server.Crawl {
                 found.append(HTTP.Server.Crawl.Violation(path: path, law: .reached, detail: "answers \(pages[path]?.status.code ?? 0)"))
             }
         }
-        for page in pages.values.sorted(by: { $0.path < $1.path }) {
+        for page in pages.values.sorted(by: { ($0.path.reference ?? "") < ($1.path.reference ?? "") }) {
             let path = page.path
             let address = address(path)
             if page.isPage, page.status == .ok, page.indexed != listed.contains(address) {
@@ -92,7 +90,7 @@ extension HTTP.Server.Crawl {
             for link in page.links where Self.isLocal(link.path) && link.rel?.contains("nofollow") != true {
                 guard let target = pages[link.path] else { continue }
                 if target.status != .ok {
-                    found.append(HTTP.Server.Crawl.Violation(path: path, law: .links, detail: "\(link.path) answers \(target.status.code)"))
+                    found.append(HTTP.Server.Crawl.Violation(path: path, law: .links, detail: "\(link.path.reference ?? "") answers \(target.status.code)"))
                 }
             }
             guard page.isPage, page.status == .ok else { continue }

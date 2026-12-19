@@ -2,17 +2,13 @@ public import HTTP_Server
 
 extension HTTP.Server.Crawl {
     public struct Violation: Sendable, Hashable {
-        // swift-linter:disable:next raw concept
-        // REASON: a URL's path on the site, written with / and not a file path
-        public let path: String
+        public let path: IETF.RFC.`9110`.Target
 
         public let law: Law
 
         public let detail: String
 
-        // swift-linter:disable:next raw concept
-        // REASON: a URL's path on the site, written with / and not a file path
-        public init(path: String, law: Law, detail: String) {
+        public init(path: IETF.RFC.`9110`.Target, law: Law, detail: String) {
             self.path = path
             self.law = law
             self.detail = detail
@@ -21,5 +17,5 @@ extension HTTP.Server.Crawl {
 }
 
 extension HTTP.Server.Crawl.Violation: CustomStringConvertible {
-    public var description: String { "\(path): \(law.text): \(detail)" }
+    public var description: String { "\(path.reference ?? ""): \(law.text): \(detail)" }
 }

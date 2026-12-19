@@ -2,6 +2,9 @@
     import Clock_Concurrency
     public import Byte
     public import HTTP
+    import IETF_RFC_4007
+    import IETF_RFC_4291
+    import IETF_RFC_791
     import HTTPTypes
     public import HTTP_Server
     public import Hummingbird
@@ -168,18 +171,24 @@
     }
 
     extension HTTP.Server.Responder {
-        // swift-linter:disable:next raw concept
-        // REASON: a bind address for Hummingbird's hostname, a name or an IP literal, not a URI's host
-        public func serve(host: String, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
+        static func name(of host: IETF.RFC.`3986`.URI.Host) -> String {
+            switch host {
+            case .ipv4(let address): address.description
+            case .ipv6(let scoped): scoped.address.description
+            case .registeredName(let name): name
+            }
+        }
+
+        public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
             let running = Running()
             var logger = Logger(label: "HTTP Server Hummingbird")
             logger.logLevel = .error
             let application = Application(
                 responder: self,
-                configuration: ApplicationConfiguration(address: .hostname(host, port: Int(port.value))),
+                configuration: ApplicationConfiguration(address: .hostname(Self.name(of: host), port: Int(port.value))),
                 onServerRunning: { [log] channel in
                     running.flag.store(true, ordering: .sequentiallyConsistent)
-                    log(.started(host: host, port: channel.localAddress?.port ?? Int(port.value)))
+                    log(.started(host: Self.name(of: host), port: channel.localAddress?.port ?? Int(port.value)))
                 },
                 logger: logger
             )
@@ -193,16 +202,14 @@
                     return
                 }
                 guard running.flag.load(ordering: .sequentiallyConsistent) else {
-                    throw .unbound(host: host, port: Int(port.value), reason: "\(error)")
+                    throw .unbound(host: Self.name(of: host), port: Int(port.value), reason: "\(error)")
                 }
                 throw .failed("\(error)")
             }
             log(.stopped)
         }
 
-        // swift-linter:disable:next raw concept
-        // REASON: a bind address for Hummingbird's hostname, a name or an IP literal, not a URI's host
-        public func serve(host: String, port: IETF.RFC.`3986`.URI.Port, beside work: [@Sendable () async -> Void]) async throws(Error) {
+        public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port, beside work: [@Sendable () async -> Void]) async throws(Error) {
             let ended = await withTaskGroup(of: Void.self) { group -> Result<Void, HTTP.Server.Responder.Error> in
                 for each in work { group.addTask { await each() } }
                 let ended: Result<Void, HTTP.Server.Responder.Error>

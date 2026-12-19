@@ -1,4 +1,5 @@
 public import HTTP
+public import IETF_RFC_3986
 
 extension HTTP.Server {
     public struct Fingerprint: Sendable, Hashable {
@@ -14,9 +15,8 @@ extension HTTP.Server {
 }
 
 extension HTTP.Server.Fingerprint {
-    // swift-linter:disable:next raw concept
-    // REASON: a URL's path on the site, written with / and not a file path
-    public func contains(_ path: String) -> Bool {
-        path.hasPrefix(prefix) && path.hasSuffix(suffix) && path.count >= prefix.count + suffix.count
+    public func contains(_ location: IETF.RFC.`3986`.URI.Path) -> Bool {
+        let path = location.description
+        return path.hasPrefix(prefix) && path.hasSuffix(suffix) && path.count >= prefix.count + suffix.count
     }
 }

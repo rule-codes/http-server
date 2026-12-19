@@ -21,9 +21,9 @@ struct `Crawl Tests` {
 
     static let words = String(repeating: "A page about something worth reading. ", count: 3)
 
-    static func site(_ path: String) -> Answer {
+    static func site(_ target: IETF.RFC.`9110`.Target) -> Answer {
         let o = origin
-        switch path {
+        switch target.reference ?? "" {
         case "/robots.txt": return Answer(text: "User-agent: *\nDisallow: /private\nSitemap: \(o)/sitemap.xml\n")
 
         case "/sitemap.xml": return Answer(text: "<urlset><url><loc>\(o)</loc></url><url><loc>\(o)/nl</loc></url><url><loc>\(o)/private</loc></url></urlset>")
@@ -56,16 +56,16 @@ struct `Crawl Tests` {
     @Test
     func `a crawl reaches the start, the sitemap and every link, and keeps robots.txt`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
-        #expect(Set(crawl.pages.keys) == ["/", "/nl", "/private", "/hidden", "/api", "/gone", "/moved"])
+        #expect(Set(crawl.pages.keys.compactMap(\.reference)) == ["/", "/nl", "/private", "/hidden", "/api", "/gone", "/moved"])
         #expect(crawl.sitemap == ["\(Self.origin)", "\(Self.origin)/nl", "\(Self.origin)/private"])
-        #expect(crawl.open("/") && !crawl.open("/private/a"))
-        #expect(crawl.indexed.map(\.path) == ["/", "/nl", "/private"])
+        #expect(crawl.open(.init(unchecked: "/")) && !crawl.open(.init(unchecked: "/private/a")))
+        #expect(crawl.indexed.compactMap(\.path.reference) == ["/", "/nl", "/private"])
     }
 
     @Test
     func `each law names the page that breaks it`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
-        let found = Set(crawl.violations().map { "\($0.path) \($0.law)" })
+        let found = Set(crawl.violations().map { "\($0.path.reference ?? "") \($0.law)" })
         let expected: Set<String> = [
             "/ links",
             "/ languages",

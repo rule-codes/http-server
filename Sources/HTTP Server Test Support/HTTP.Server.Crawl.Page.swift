@@ -2,9 +2,7 @@ public import HTTP_Server
 
 extension HTTP.Server.Crawl {
     public struct Page: Sendable {
-        // swift-linter:disable:next raw concept
-        // REASON: a URL's path on the site, written with / and not a file path
-        public let path: String
+        public let path: IETF.RFC.`9110`.Target
 
         public let response: IETF.RFC.`9110`.Message.Response<[Byte]>
 
@@ -14,9 +12,7 @@ extension HTTP.Server.Crawl {
 
         let origin: String
 
-        // swift-linter:disable:next raw concept
-        // REASON: a URL's path on the site, written with / and not a file path
-        public init(path: String, origin: String, response: IETF.RFC.`9110`.Message.Response<[Byte]>) {
+        public init(path: IETF.RFC.`9110`.Target, origin: String, response: IETF.RFC.`9110`.Message.Response<[Byte]>) {
             self.path = path
             self.origin = origin
             self.response = response
@@ -66,14 +62,14 @@ extension HTTP.Server.Crawl.Page {
             .map { ($0["hreflang"] ?? "", $0["href"] ?? "") }
     }
 
-    public var data: [String] {
+    public var data: [IETF.RFC.`9110`.Target] {
         tags.filter { $0.name == "link" && $0["rel"] == "alternate" && $0["type"] == "application/json" }
             .compactMap { $0["href"] }.map { HTTP.Server.Crawl.path($0, origin: origin) }
     }
 
     public var headings: Int { tags.filter { $0.name == "h1" }.count }
 
-    public var links: [(path: String, rel: String?)] {
+    public var links: [(path: IETF.RFC.`9110`.Target, rel: String?)] {
         tags.filter { $0.name == "a" }.compactMap { tag in tag["href"].map { (HTTP.Server.Crawl.path($0, origin: origin), tag["rel"]) } }
     }
 

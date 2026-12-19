@@ -1,12 +1,11 @@
 public import Byte
 public import HTTP
+public import IETF_RFC_3986
 public import IETF_RFC_9110
 
 extension HTTP.Server {
     public struct Asset: Sendable {
-        // swift-linter:disable:next raw concept
-        // REASON: a URL's path on the site, written with / and not a file path
-        public let path: String
+        public let path: IETF.RFC.`3986`.URI.Path
 
         public let type: IETF.RFC.`9110`.MediaType
 
@@ -14,9 +13,7 @@ extension HTTP.Server {
 
         public let lasting: Bool
 
-        // swift-linter:disable:next raw concept
-        // REASON: a URL's path on the site, written with / and not a file path
-        public init(path: String, type: IETF.RFC.`9110`.MediaType, content: [Byte], lasting: Bool = false) {
+        public init(path: IETF.RFC.`3986`.URI.Path, type: IETF.RFC.`9110`.MediaType, content: [Byte], lasting: Bool = false) {
             self.path = path
             self.type = type
             self.content = content
@@ -30,10 +27,10 @@ extension HTTP.Server.Asset {
         _ fingerprint: HTTP.Server.Fingerprint,
         type: IETF.RFC.`9110`.MediaType,
         content: [Byte]
-    ) -> Self {
+    ) throws(IETF.RFC.`3986`.URI.Path.Error) -> Self {
         let tag = HTTP.Server.Delivery.tag(content)
         return .init(
-            path: fingerprint.prefix + tag.value + fingerprint.suffix,
+            path: try IETF.RFC.`3986`.URI.Path(fingerprint.prefix + tag.value + fingerprint.suffix),
             type: type,
             content: content,
             lasting: true
