@@ -68,8 +68,6 @@
             }
             let type = request.headers[.contentType].flatMap { try? IETF.RFC.`9110`.MediaType($0) }
             let content: [Byte]
-            // swift-linter:disable:next do throws for typed catch
-            // REASON: Request.collectBody(upTo:) throws untyped
             do {
                 let buffer = try await request.collectBody(upTo: limit(type))
                 content = [Byte](bitPatterns: buffer.readableBytesView)
@@ -192,10 +190,12 @@
                 },
                 logger: logger
             )
-            // swift-linter:disable:next do throws for typed catch
-            // REASON: Application.runService throws untyped
-            do {
-                try await application.runService()
+            do throws(Error) {
+                do {
+                    try await application.runService()
+                } catch {
+                    throw .failed("\(error)")
+                }
             } catch {
                 if Task.isCancelled, running.flag.load(ordering: .sequentiallyConsistent) {
                     log(.stopped)
@@ -204,7 +204,7 @@
                 guard running.flag.load(ordering: .sequentiallyConsistent) else {
                     throw .unbound(host: Self.name(of: host), port: Int(port.value), reason: "\(error)")
                 }
-                throw .failed("\(error)")
+                throw error
             }
             log(.stopped)
         }

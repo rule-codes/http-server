@@ -35,8 +35,6 @@
                     accepted = try await listener.accept()
                 } catch {
                     guard !Task.isCancelled else { break }
-                    // swift-linter:disable:next do throws for typed catch
-                    // REASON: Clock.sleep throws untyped; a refused accept, such as when no descriptor is free, waits a moment before the next
                     do { try await ContinuousClock().sleep(for: .milliseconds(10)) } catch { break }
                     continue
                 }
