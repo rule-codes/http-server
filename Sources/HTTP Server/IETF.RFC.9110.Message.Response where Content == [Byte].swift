@@ -34,10 +34,10 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
 
         let written = headers[.cacheControl].first.map {
             var input = [Byte](utf8: $0.description)[...]
-            return IETF.RFC.`9110`.Cache.Control.coder.parse(&input)
+            return IETF.RFC.`9111`.Cache.Control.coder.parse(&input)
         }
         headers.remove(.cacheControl)
-        var control = written ?? IETF.RFC.`9110`.Cache.Control()
+        var control = written ?? IETF.RFC.`9111`.Cache.Control()
         let unchanged: Bool
         let sent: [Byte]
         if control.noStore {
@@ -58,7 +58,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
             sent = unchanged ? [] : gzipped ? HTTP.Server.Delivery.gzipped(body, tag: tag.headerValue) : body
         }
         var serialized: [Byte] = []
-        IETF.RFC.`9110`.Cache.Control.coder.serialize(control, into: &serialized)
+        IETF.RFC.`9111`.Cache.Control.coder.serialize(control, into: &serialized)
         headers.append(IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.map(\.bitPattern), as: UTF8.self))))
         if !varied.isEmpty {
             headers.append(IETF.RFC.`9110`.Field(name: .vary, value: IETF.RFC.`9110`.Field.Value(unchecked: IETF.RFC.`9110`.Negotiation.Vary(fieldNames: varied).headerValue)))
@@ -128,7 +128,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         cache(field: HTTP.Server.lasting)
     }
 
-    public mutating func cache(_ control: IETF.RFC.`9110`.Cache.Control) {
+    public mutating func cache(_ control: IETF.RFC.`9111`.Cache.Control) {
         cache(field: HTTP.Server.caching(control))
     }
 

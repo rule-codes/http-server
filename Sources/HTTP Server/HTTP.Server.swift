@@ -79,17 +79,17 @@ extension HTTP.Server {
         IETF.RFC.`9110`.Field(name: .contentType, value: IETF.RFC.`9110`.Field.Value(unchecked: type.value))
     }
 
-    static func caching(_ control: IETF.RFC.`9110`.Cache.Control) -> IETF.RFC.`9110`.Field {
+    static func caching(_ control: IETF.RFC.`9111`.Cache.Control) -> IETF.RFC.`9110`.Field {
         var serialized: [Byte] = []
-        IETF.RFC.`9110`.Cache.Control.coder.serialize(control, into: &serialized)
+        IETF.RFC.`9111`.Cache.Control.coder.serialize(control, into: &serialized)
         return IETF.RFC.`9110`.Field(
             name: .cacheControl,
             value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.map(\.bitPattern), as: UTF8.self))
         )
     }
 
-    private static func caching(_ set: (inout IETF.RFC.`9110`.Cache.Control) -> Void) -> IETF.RFC.`9110`.Field {
-        var control = IETF.RFC.`9110`.Cache.Control()
+    private static func caching(_ set: (inout IETF.RFC.`9111`.Cache.Control) -> Void) -> IETF.RFC.`9110`.Field {
+        var control = IETF.RFC.`9111`.Cache.Control()
         set(&control)
         return caching(control)
     }
