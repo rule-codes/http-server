@@ -2,6 +2,7 @@
     import HTTP
     public import HTTP_Server
     public import IETF_RFC_3986
+    import IETF_RFC_768
     import IO
     import IP_Address
     import Ownership
@@ -69,8 +70,8 @@
 
     extension HTTP.Server.Responder {
         static func address(host parsed: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) -> Socket.Address? {
-            if let address = parsed.ipv4Address { return Socket.Address(.v4(address), port: port) }
-            if let address = parsed.ipv6Address { return Socket.Address(.v6(address), port: port) }
+            if let address = parsed.ipv4Address { return Socket.Address(.v4(address), port: IETF.RFC.`768`.Port(port.value)) }
+            if let address = parsed.ipv6Address { return Socket.Address(.v6(address), port: IETF.RFC.`768`.Port(port.value)) }
             return nil
         }
 
@@ -82,8 +83,8 @@
                 return nil
             }
             switch address {
-            case .ipv4(let address): return Int(address.port)
-            case .ipv6(let address): return Int(address.port)
+            case .ipv4(let address): return Int("\(address.port)")
+            case .ipv6(let address): return Int("\(address.port)")
             case .unix, nil: return nil
             }
         }
