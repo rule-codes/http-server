@@ -59,7 +59,12 @@
                         break conversation
                     }
                 }
-                let closing = !messages.decoder.connection.isReusable || head.line.version < IETF.RFC.`9112`.Version.value
+                let tokens = head.headers[.connection].flatMap {
+                    $0.text.lowercased().split(separator: ",").map { Swift.String($0.drop { $0 == " " || $0 == "\t" }.reversed().drop { $0 == " " || $0 == "\t" }.reversed()) }
+                }
+                let older = head.line.version < IETF.RFC.`9112`.Version.value
+                let keeping = older && tokens.contains("keep-alive") && !tokens.contains("close")
+                let closing = older ? !keeping : !messages.decoder.connection.isReusable
                 let request = IETF.RFC.`9110`.Message.Request(
                     method: method,
                     target: target,
@@ -84,10 +89,10 @@
                         status: .serviceUnavailable,
                         headers: [HTTP.Server.Responder.unstored]
                     )
-                    guard await Self.write(refused, answering: method, closing: ending, to: &writer) else { break conversation }
+                    guard await Self.write(refused, answering: method, closing: ending, keeping: keeping && !ending, to: &writer) else { break conversation }
 
                 case .whole(let whole):
-                    guard await Self.write(whole, answering: method, closing: ending, to: &writer) else { break conversation }
+                    guard await Self.write(whole, answering: method, closing: ending, keeping: keeping && !ending, to: &writer) else { break conversation }
                     log(.answered(method: method.description, path: path, status: whole.status.code, after: clock.now - started))
 
                 case .streamed(let streamed):
@@ -108,10 +113,13 @@
 
         static let close = IETF.RFC.`9110`.Field(name: .connection, value: IETF.RFC.`9110`.Field.Value(unchecked: "close"))
 
+        static let keepAlive = IETF.RFC.`9110`.Field(name: .connection, value: IETF.RFC.`9110`.Field.Value(unchecked: "keep-alive"))
+
         static func write(
             _ answer: IETF.RFC.`9110`.Message.Response<[Byte]>,
             answering method: IETF.RFC.`9110`.Method,
             closing: Bool,
+            keeping: Bool = false,
             to writer: inout Socket.Writer
         ) async -> Bool {
             var response = IETF.RFC.`9112`.Message.Response(answer)
@@ -125,7 +133,11 @@
                     )
                 )
             }
-            if closing { response.headers.append(close) }
+            if closing {
+                response.headers.append(close)
+            } else if keeping {
+                response.headers.append(keepAlive)
+            }
             var bytes: [Byte] = []
             do throws(IETF.RFC.`9112`.Response.Head.Error) {
                 try response.serialize(answering: method, into: &bytes)

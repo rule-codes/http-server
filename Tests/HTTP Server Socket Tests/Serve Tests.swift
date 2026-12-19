@@ -61,6 +61,41 @@
         }
 
         @Test
+        func `an HTTP/1.0 request without keep-alive gets Connection close and then the end of the connection`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("old") })
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET / HTTP/1.0\r\n\r\n")
+            let answer = await socket.read(until: "old")
+            #expect(answer.hasPrefix("HTTP/1.1 200") || answer.hasPrefix("HTTP/1.0 200"))
+            #expect(answer.lowercased().contains("connection: close"))
+            #expect(await socket.ended(within: .seconds(5)))
+            socket.close()
+        }
+
+        @Test
+        func `an HTTP/1.0 request with keep-alive gets Connection keep-alive and the connection stays open`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("old") })
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
+            let answer = await socket.read(until: "old")
+            #expect(answer.lowercased().contains("connection: keep-alive"))
+            #expect(!answer.lowercased().contains("connection: close"))
+            #expect(!(await socket.ended(within: .milliseconds(500))))
+            socket.send("GET /again HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
+            let second = await socket.read(until: "old")
+            #expect(second.hasPrefix("HTTP/1."))
+            socket.close()
+        }
+
+        @Test
         func `a port another server holds is refused as unbound`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })

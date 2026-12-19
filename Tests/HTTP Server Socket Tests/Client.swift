@@ -54,6 +54,22 @@
             return String(decoding: received, as: UTF8.self)
         }
 
+        func ended(within window: Duration) async -> Bool {
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            let clock = ContinuousClock()
+            let started = clock.now
+            while clock.now - started < window {
+                let count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
+                if count == 0 { return true }
+                do {
+                    try await Task.sleep(for: .milliseconds(10))
+                } catch {
+                    return false
+                }
+            }
+            return false
+        }
+
         func close() {
             _ = shutdown(descriptor, Int32(SHUT_RDWR))
             closing(descriptor)
