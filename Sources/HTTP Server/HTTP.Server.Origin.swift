@@ -1,4 +1,5 @@
 public import HTTP
+public import IETF_RFC_3986
 public import IETF_RFC_9110
 
 extension HTTP.Server {
@@ -21,20 +22,19 @@ extension HTTP.Server.Origin {
         if let origin = request.headers[originName].first?.description {
             return allowed.contains(origin)
         }
-        if let referer = request.headers[.referer].first?.description,
-            let extracted = Self.origin(of: referer)
-        {
-            return allowed.contains(extracted)
+        if let referer = request.headers[.referer].first?.description {
+            do throws(IETF.RFC.`3986`.Error) {
+                if let extracted = Self.origin(of: try IETF.RFC.`3986`.URI(referer)) {
+                    return allowed.contains(extracted)
+                }
+            } catch {
+                return false
+            }
         }
         return false
     }
 
-    static func origin(of url: String) -> String? {
-        guard let schemeRange = url.firstRange(of: "://") else { return nil }
-        let afterScheme = url[schemeRange.upperBound...]
-        if let slash = afterScheme.firstIndex(of: "/") {
-            return String(url[..<slash])
-        }
-        return url
+    static func origin(of uri: IETF.RFC.`3986`.URI) -> String? {
+        uri.base?.value
     }
 }
