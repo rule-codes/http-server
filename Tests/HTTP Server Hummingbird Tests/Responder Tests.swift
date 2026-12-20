@@ -23,7 +23,7 @@
             }
         )
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `a request reaches the answer as an RFC 9110 request, with its host, and its answer goes back`() async throws {
             let application = Application(responder: Self.responder)
             try await application.test(.live) { client in
@@ -36,7 +36,7 @@
             }
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `a body over the limit is refused with 413 and never reaches the answer`() async throws {
             let application = Application(responder: Self.responder)
             try await application.test(.router) { client in

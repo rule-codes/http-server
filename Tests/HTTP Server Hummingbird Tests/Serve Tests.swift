@@ -43,7 +43,7 @@
     }
 
     @Suite struct `Serve Tests` {
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `serve listens on the port it reports, answers, logs the path without its query, and stops when cancelled`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in plain("hello \(request.target.reference ?? "")") })
@@ -61,7 +61,7 @@
             #expect(events.all.last == .stopped)
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `a port another server holds is refused as unbound`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })
@@ -81,7 +81,7 @@
             }
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `work beside a server is cancelled and awaited when the server stops on its own`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })
@@ -110,7 +110,7 @@
             }
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `an answer over the time limit is cut off with 503 and logged`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(
@@ -138,7 +138,7 @@
             #expect(events.all.contains { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `a streamed answer is written chunk by chunk, unbuffered, and outlives the time limit`() async throws {
             let events = Events()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
@@ -177,7 +177,7 @@
             #expect(!events.all.contains { if case .cut = $0 { true } else { false } })
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `a graceful shutdown ends an open stream, so the server stops`() async throws {
             try await testGracefulShutdown { trigger in
                 let events = Events()
@@ -208,7 +208,7 @@
             }
         }
 
-        @Test
+        @Test(.timeLimit(.minutes(1)))
         func `a client that leaves an idle stream ends it`() async throws {
             let events = Events()
             let ended = Async.Gate()

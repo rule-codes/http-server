@@ -15,20 +15,20 @@ import Testing
         HTTP.Server.Probe { passing }
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `health answers 200 with an empty body while every probe passes`() async throws {
         let answer = try #require(await HTTP.Server.Health([passing(true), passing(true)]).answer(request("/health")))
         #expect(answer.status == .ok)
         #expect((answer.content ?? []).isEmpty)
     }
 
-    @Test(arguments: [[true, false], [false, true], [false, false]])
+    @Test(.timeLimit(.minutes(1)), arguments: [[true, false], [false, true], [false, false]])
     func `health answers 503 when any probe fails`(passes: [Bool]) async throws {
         let answer = try #require(await HTTP.Server.Health(passes.map(passing)).answer(request("/health")))
         #expect(answer.status == .serviceUnavailable)
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `a probe that hangs gives 503 at its deadline`() async throws {
         let hanging = HTTP.Server.Probe(deadline: .milliseconds(100)) {
             do {
@@ -43,7 +43,7 @@ import Testing
         #expect(clock.now - started < .seconds(5))
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `the liveness path answers 200 and touches no probe`() async throws {
         let touched = Touched()
         let probe = HTTP.Server.Probe {
@@ -56,20 +56,20 @@ import Testing
         #expect(!wasTouched)
     }
 
-    @Test(arguments: ["/health", "/health/live"])
+    @Test(.timeLimit(.minutes(1)), arguments: ["/health", "/health/live"])
     func `health is neither cached nor indexed`(path: String) async throws {
         let answer = try #require(await HTTP.Server.Health([passing(true)]).answer(request(path)))
         #expect(answer.headers[.cacheControl].first?.description == "no-store")
         #expect(answer.headers.first { $0.name.description.lowercased() == "x-robots-tag" }?.value.description == "noindex")
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `health answers HEAD and refuses a post`() async throws {
         #expect(await HTTP.Server.Health([passing(true)]).answer(request("/health", method: .head))?.status == .ok)
         #expect(await HTTP.Server.Health([passing(true)]).answer(request("/health", method: .post))?.status == .methodNotAllowed)
     }
 
-    @Test(arguments: ["/", "/healthy", "/health/other", "/apps"])
+    @Test(.timeLimit(.minutes(1)), arguments: ["/", "/healthy", "/health/other", "/apps"])
     func `any other path is not health's to answer`(path: String) async {
         #expect(await HTTP.Server.Health([passing(true)]).answer(request(path)) == nil)
     }

@@ -54,7 +54,7 @@ struct `Crawl Tests` {
         }
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `a crawl reaches the start, the sitemap and every link, and keeps robots.txt`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         #expect(Set(crawl.pages.keys.compactMap(\.reference)) == ["/", "/nl", "/private", "/hidden", "/api", "/gone", "/moved"])
@@ -63,14 +63,14 @@ struct `Crawl Tests` {
         #expect(crawl.indexed.compactMap(\.path.reference) == ["/", "/nl", "/private"])
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `a crawl stops at its page limit and reads llms.txt`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin, limit: 2) { Self.site($0) }
         #expect(crawl.pages.count == 2)
         #expect(crawl.llms.contains("Not found"))
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `each law names the page that breaks it`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         let found = Set(crawl.violations().map { "\($0.path.reference ?? "") \($0.law)" })
