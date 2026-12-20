@@ -15,7 +15,7 @@ let package = Package(
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
         .library(name: "HTTP Server Hummingbird", targets: ["HTTP Server Hummingbird"]),
         .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
-        .library(name: "HTTP Server Test Support", targets: ["HTTP Server Test Support"]),
+        .library(name: "HTTP Server Crawl", targets: ["HTTP Server Crawl"]),
     ],
     traits: [
         .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response"),
@@ -158,7 +158,7 @@ let package = Package(
             ]
         ),
         .target(
-            name: "HTTP Server Test Support",
+            name: "HTTP Server Crawl",
             dependencies: [
                 .target(name: "HTTP Server"),
                 .product(name: "IANA Media Types", package: "iana-media-types"),
@@ -170,7 +170,7 @@ let package = Package(
                 .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
                 .product(name: "ISO 21320", package: "iso-21320"),
                 .target(name: "HTTP Server"),
-                .target(name: "HTTP Server Test Support"),
+                .target(name: "HTTP Server Crawl"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http"),
