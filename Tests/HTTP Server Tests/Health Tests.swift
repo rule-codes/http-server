@@ -31,7 +31,9 @@ import Testing
     @Test
     func `a probe that hangs gives 503 at its deadline`() async throws {
         let hanging = HTTP.Server.Probe(deadline: .milliseconds(100)) {
-            try? await Task.sleep(for: .seconds(60))
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {}
             return true
         }
         let clock = ContinuousClock()

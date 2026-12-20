@@ -66,7 +66,7 @@
                     return Received(answer: .whole(IETF.RFC.`9110`.Message.Response(status: .badRequest)), body: request.body)
                 }
             }
-            let type = request.headers[.contentType].flatMap { try? IETF.RFC.`9110`.MediaType($0) }
+            let type = request.headers[.contentType].flatMap { IETF.RFC.`9110`.MediaType(parsing: $0) }
             let content: [Byte]
             do {
                 let buffer = try await request.collectBody(upTo: limit(type))
@@ -94,12 +94,16 @@
             let started = clock.now
             let method = request.method.description
             let path = String((request.head.path ?? "/").prefix { $0 != "?" && $0 != "#" })
-            let received =
-                (try? await clock.within(deadline) { () async throws(CancellationError) -> Received? in
+            let received: Received?
+            do {
+                received = try await clock.within(deadline) { () async throws(CancellationError) -> Received? in
                     let received = await receive(request)
                     if Task.isCancelled { throw CancellationError() }
                     return received
-                }) ?? nil
+                }
+            } catch {
+                received = nil
+            }
             guard let received else {
                 log(.cut(method: method, path: path, after: deadline))
                 return Response(status: .serviceUnavailable, headers: [.cacheControl: "no-store"])

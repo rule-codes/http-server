@@ -14,7 +14,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         let body = response.content ?? []
         let textual =
             response.headers[.contentType].first
-            .flatMap { try? IETF.RFC.`9110`.MediaType($0.text) }?.isTextual ?? false
+            .flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }?.isTextual ?? false
         let accepted =
             request.headers[.acceptEncoding].first.map {
                 IETF.RFC.`9110`.Negotiation.EncodingPreference.best(

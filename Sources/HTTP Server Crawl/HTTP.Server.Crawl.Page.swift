@@ -27,7 +27,7 @@ extension HTTP.Server.Crawl.Page {
     public var status: IETF.RFC.`9110`.Status { response.status }
 
     public var type: IETF.RFC.`9110`.MediaType? {
-        response.headers[.contentType].first.flatMap { try? IETF.RFC.`9110`.MediaType($0.text) }
+        response.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
     }
 
     public var isPage: Bool { Self.isPage(response) }
@@ -93,7 +93,7 @@ extension HTTP.Server.Crawl.Page {
     }
 
     static func isPage(_ response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> Bool {
-        response.headers[.contentType].first.flatMap { try? IETF.RFC.`9110`.MediaType($0.text) }
+        response.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
             .map(IETF.RFC.`9110`.MediaRange(.html).contains) ?? false
     }
 

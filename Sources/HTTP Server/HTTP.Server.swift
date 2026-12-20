@@ -44,7 +44,7 @@ extension HTTP.Server {
     static func isListable(_ value: IETF.RFC.`9110`.Field.Value) -> Bool {
         if value == html.value || value == json.value { return true }
         if value == text.value { return false }
-        return (try? IETF.RFC.`9110`.MediaType(value.text)).map(isListable) ?? false
+        return IETF.RFC.`9110`.MediaType(parsing: value.text).map(isListable) ?? false
     }
 
     static func forbidsIndex(_ directives: String) -> Bool {

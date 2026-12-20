@@ -22,11 +22,15 @@ extension HTTP.Server.Health {
         await withTaskGroup(of: Bool.self) { group in
             for probe in probes {
                 group.addTask {
-                    (try? await ContinuousClock().within(probe.deadline) { () async throws(CancellationError) in
-                        let passed = await probe.check()
-                        if Task.isCancelled { throw CancellationError() }
-                        return passed
-                    }) ?? false
+                    do {
+                        return try await ContinuousClock().within(probe.deadline) { () async throws(CancellationError) in
+                            let passed = await probe.check()
+                            if Task.isCancelled { throw CancellationError() }
+                            return passed
+                        }
+                    } catch {
+                        return false
+                    }
                 }
             }
             while let passed = await group.next() {

@@ -118,7 +118,9 @@
                 deadline: .milliseconds(200),
                 log: events.log,
                 answer: { _ in
-                    try? await Task.sleep(for: .seconds(60))
+                    do {
+                        try await Task.sleep(for: .seconds(60))
+                    } catch {}
                     return plain("late")
                 }
             )

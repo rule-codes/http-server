@@ -31,7 +31,7 @@
                 let method = head.line.method
                 let target = head.line.target.semantic
                 let path = Swift.String((target.reference ?? "/").prefix { $0 != "?" && $0 != "#" })
-                let type = head.headers[.contentType].first.flatMap { try? IETF.RFC.`9110`.MediaType($0.text) }
+                let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
                 let limit = limit(type)
                 var content: [Byte] = []
                 var over = false
@@ -71,16 +71,20 @@
                     headers: head.headers,
                     content: content.isEmpty ? nil : content
                 )
-                let answered: HTTP.Server.Answer? =
-                    if over {
-                        .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge))
-                    } else {
-                        (try? await ContinuousClock().within(deadline) { () async throws(CancellationError) -> HTTP.Server.Answer? in
+                var answered: HTTP.Server.Answer?
+                if over {
+                    answered = .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge))
+                } else {
+                    do {
+                        answered = try await ContinuousClock().within(deadline) { () async throws(CancellationError) -> HTTP.Server.Answer? in
                             let answered = await answer(request)
                             if Task.isCancelled { throw CancellationError() }
                             return answered
-                        }) ?? nil
+                        }
+                    } catch {
+                        answered = nil
                     }
+                }
                 let ending = closing || exchanges.stopping
                 switch answered {
                 case nil:
