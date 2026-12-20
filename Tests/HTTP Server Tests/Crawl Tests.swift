@@ -1,4 +1,5 @@
 import Byte
+import Cardinal
 import HTTP
 import HTTP_Server
 import HTTP_Server_Crawl
@@ -65,7 +66,7 @@ struct `Crawl Tests` {
 
     @Test(.timeLimit(.minutes(1)))
     func `a crawl stops at its page limit and reads llms.txt`() async {
-        let crawl = await HTTP.Server.Crawl(origin: Self.origin, limit: 2) { Self.site($0) }
+        let crawl = await HTTP.Server.Crawl(origin: Self.origin, limit: Cardinal(2)) { Self.site($0) }
         #expect(crawl.pages.count == 2)
         #expect(crawl.llms.contains("Not found"))
     }

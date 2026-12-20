@@ -1,3 +1,4 @@
+public import Cardinal
 public import HTTP_Server
 
 extension HTTP.Server {
@@ -16,7 +17,7 @@ extension HTTP.Server {
             origin: String,
             start: [IETF.RFC.`9110`.Target] = [IETF.RFC.`9110`.Target(unchecked: "/")],
             follows: @Sendable (_ path: IETF.RFC.`9110`.Target, _ on: Page) -> Bool = { path, _ in path.query == nil },
-            limit: Int = .max,
+            limit: Cardinal = .max,
             answer: @Sendable (_ path: IETF.RFC.`9110`.Target) async -> IETF.RFC.`9110`.Message.Response<[Byte]>
         ) async {
             self.origin = origin
@@ -26,7 +27,7 @@ extension HTTP.Server {
             sitemap = map.split(separator: "<loc>").dropFirst().map { Page.decoded(String($0.prefix { $0 != "<" })) }
             var pages: [IETF.RFC.`9110`.Target: Page] = [:]
             var queue = start + sitemap.map { Self.path($0, origin: origin) }
-            while !queue.isEmpty, pages.count < limit {
+            while !queue.isEmpty, pages.count < Int(clamping: limit) {
                 let path = queue.removeFirst()
                 guard pages[path] == nil else { continue }
                 let page = Page(path: path, origin: origin, response: await answer(path))

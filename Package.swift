@@ -87,6 +87,7 @@ let package = Package(
                 .target(name: "HTTP Server Gzip"),
                 .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
@@ -160,6 +161,7 @@ let package = Package(
         .target(
             name: "HTTP Server Crawl",
             dependencies: [
+                .product(name: "Cardinal", package: "cardinal"),
                 .target(name: "HTTP Server"),
                 .product(name: "IANA Media Types", package: "iana-media-types"),
             ]
