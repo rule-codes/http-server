@@ -19,27 +19,30 @@ extension HTTP.Server.Health {
     public static let live = "/health/live"
 
     public func ready() async -> Bool {
-        await withTaskGroup(of: Bool.self) { group in
+        await failure() == nil
+    }
+
+    public func failure() async -> String? {
+        await withTaskGroup(of: String?.self) { group in
             for probe in probes {
                 group.addTask {
                     do {
                         return try await ContinuousClock().within(probe.deadline) { () async throws(CancellationError) in
-                            let passed = await probe.check()
+                            let reason = await probe.examine()
                             if Task.isCancelled { throw CancellationError() }
-                            return passed
+                            return reason
                         }
                     } catch {
-                        return false
+                        return "a probe did not answer in \(probe.deadline)"
                     }
                 }
             }
-            while let passed = await group.next() {
-                guard passed else {
-                    group.cancelAll()
-                    return false
-                }
+            while let reason = await group.next() {
+                guard let reason else { continue }
+                group.cancelAll()
+                return reason
             }
-            return true
+            return nil
         }
     }
 
@@ -49,8 +52,11 @@ extension HTTP.Server.Health {
         guard request.method == .get || request.method == .head else {
             return IETF.RFC.`9110`.Message.Response(status: .methodNotAllowed, headers: Self.headers, content: [])
         }
-        let passed = path == Self.live ? true : await ready()
-        return IETF.RFC.`9110`.Message.Response(status: passed ? .ok : .serviceUnavailable, headers: Self.headers, content: [])
+        guard path == Self.path, let reason = await failure() else {
+            return IETF.RFC.`9110`.Message.Response(status: .ok, headers: Self.headers, content: [])
+        }
+        let content = request.method == .head ? [] : [Byte](utf8: reason)
+        return IETF.RFC.`9110`.Message.Response(status: .serviceUnavailable, headers: Self.headers, content: content)
     }
 
     static let headers: IETF.RFC.`9110`.Message.Headers = [

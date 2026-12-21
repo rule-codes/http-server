@@ -29,6 +29,14 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func `health names the reason of the probe that fails`() async throws {
+        let failing = HTTP.Server.Probe { "database: connection" }
+        let answer = try #require(await HTTP.Server.Health([passing(true), failing]).answer(request("/health")))
+        #expect(answer.status == .serviceUnavailable)
+        #expect(answer.content == [Byte](utf8: "database: connection"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func `a probe that hangs gives 503 at its deadline`() async throws {
         let hanging = HTTP.Server.Probe(deadline: .milliseconds(100)) {
             do {

@@ -4,11 +4,15 @@ extension HTTP.Server {
     public struct Probe: Sendable {
         public let deadline: Duration
 
-        public let check: @Sendable () async -> Bool
+        public let examine: @Sendable () async -> String?
+
+        public init(deadline: Duration = Probe.deadline, examine: @escaping @Sendable () async -> String?) {
+            self.deadline = deadline
+            self.examine = examine
+        }
 
         public init(deadline: Duration = Probe.deadline, check: @escaping @Sendable () async -> Bool) {
-            self.deadline = deadline
-            self.check = check
+            self.init(deadline: deadline) { await check() ? nil : "a probe failed" }
         }
     }
 }
