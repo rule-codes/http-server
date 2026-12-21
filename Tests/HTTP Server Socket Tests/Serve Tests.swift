@@ -10,6 +10,7 @@
     import Testing
 
     final class Events: Sendable {
+        // SAFETY: a Mutex, not an actor: it guards only short appends and reads of this record, none across an await; no atomic holds a collection.
         let kept = Mutex<[HTTP.Server.Event]>([])
 
         var all: [HTTP.Server.Event] { kept.withLock { $0 } }
