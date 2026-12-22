@@ -45,6 +45,22 @@
 
     @Suite struct `Serve Tests` {
         @Test(.timeLimit(.minutes(1)))
+        func `a HEAD request gets the head with the length of the body and no body`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("hello") })
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Socket(port: port))
+            socket.send("HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            let answer = await socket.read(until: "hello")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 200"))
+            #expect(answer.lowercased().contains("content-length: 5"))
+            #expect(answer.hasSuffix("\r\n\r\n"))
+        }
+
+        @Test(.timeLimit(.minutes(1)))
         func `serve listens on the port it reports, answers, logs the path without its query, and stops when cancelled`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in plain("hello \(request.target.reference ?? "")") })

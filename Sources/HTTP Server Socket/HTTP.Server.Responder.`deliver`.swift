@@ -37,6 +37,14 @@
                 await messages.surrender().close()
                 return
             }
+            guard method != .head else {
+                do throws(Socket.Failure) {
+                    try await writer.write(bytes.span)
+                } catch {}
+                await writer.close()
+                await messages.surrender().close()
+                return
+            }
             let (relay, feed) = AsyncStream<[Byte]>.makeStream()
             let chunks = answer.content
             let pump = Task {

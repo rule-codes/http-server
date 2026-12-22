@@ -67,6 +67,45 @@
         }
 
         @Test
+        func `a HEAD request gets the head with the length of the body and no body`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("hello") })
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            let answer = await socket.read(until: "hello")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 200"))
+            #expect(answer.lowercased().contains("content-length: 5"))
+            #expect(answer.hasSuffix("\r\n\r\n"))
+        }
+
+        @Test
+        func `a HEAD request for a streamed answer gets the head and no chunk`() async throws {
+            let events = Events()
+            let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+            continuation.yield([Byte](utf8: "data: one"))
+            continuation.finish()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) }
+            )
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("HEAD /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            let answer = await socket.read(until: "data: one")
+            socket.close()
+            #expect(answer.hasPrefix("HTTP/1.1 200"))
+            #expect(answer.hasSuffix("\r\n\r\n"))
+            #expect(!answer.contains("data: one"))
+        }
+
+        @Test
         func `an HTTP/1.0 request without keep-alive gets Connection close and then the end of the connection`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("old") })
