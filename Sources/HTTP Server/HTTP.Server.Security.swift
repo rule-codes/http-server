@@ -58,15 +58,17 @@ extension HTTP.Server.Security {
     }
 
     public var fields: [IETF.RFC.`9110`.Field] {
-        var fields: [(String, String)] = []
-        if let transport { fields.append(("Strict-Transport-Security", transport.headerValue)) }
-        fields.append((WHATWG.Fetch.XContentTypeOptions.name, WHATWG.Fetch.XContentTypeOptions.nosniff.value))
-        fields.append((W3C.ReferrerPolicy.headerName, referrer.headerValue))
-        fields.append((W3C.CSP3.Header.name, content.serialized))
-        if let framing { fields.append((IETF.RFC.`7034`.Frame.Options.name, framing.value)) }
-        if let opener { fields.append((WHATWG.HTML.Opener.Policy.field, opener.description)) }
-        return fields.map {
-            IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: $0.0), value: IETF.RFC.`9110`.Field.Value(unchecked: $0.1))
+        var fields: [IETF.RFC.`9110`.Field] = []
+        fields.reserveCapacity(6)
+        func add(_ name: String, _ value: String) {
+            fields.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: name), value: IETF.RFC.`9110`.Field.Value(unchecked: value)))
         }
+        if let transport { add("Strict-Transport-Security", transport.headerValue) }
+        add(WHATWG.Fetch.XContentTypeOptions.name, WHATWG.Fetch.XContentTypeOptions.nosniff.value)
+        add(W3C.ReferrerPolicy.headerName, referrer.headerValue)
+        add(W3C.CSP3.Header.name, content.serialized)
+        if let framing { add(IETF.RFC.`7034`.Frame.Options.name, framing.value) }
+        if let opener { add(WHATWG.HTML.Opener.Policy.field, opener.description) }
+        return fields
     }
 }

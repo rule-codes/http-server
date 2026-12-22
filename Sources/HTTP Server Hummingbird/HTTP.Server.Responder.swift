@@ -123,7 +123,7 @@
             self.init(
                 status: HTTPResponse.Status(code: response.status.code),
                 headers: HTTPFields(response.headers),
-                body: ResponseBody(byteBuffer: ByteBuffer(bytes: (response.content ?? []).map(\.bitPattern)))
+                body: ResponseBody(byteBuffer: ByteBuffer(bytes: (response.content ?? []).lazy.map(\.bitPattern)))
             )
         }
 

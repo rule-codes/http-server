@@ -15,20 +15,20 @@ extension HTTP.Server.Place {
     public init?(host: IETF.RFC.`3986`.URI.Host, domain: IETF.RFC.`1035`.Domain, first: String? = nil) {
         guard let name = host.registeredNameValue?.lowercased() else { return nil }
         let domain = domain.name.lowercased()
-        var labels = name.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        var rest = name[...]
         if let first {
-            guard labels.first == first.lowercased() else { return nil }
-            labels.removeFirst()
+            let label = rest.prefix { $0 != "." }
+            guard label == first.lowercased() else { return nil }
+            rest = rest.dropFirst(label.count + 1)
         }
-        let rest = labels.joined(separator: ".")
         if rest == domain || rest == "localhost" {
             self = .root
             return
         }
-        guard labels.count >= 2, !labels[0].isEmpty else { return nil }
-        let under = labels.dropFirst().joined(separator: ".")
+        guard let dot = rest.firstIndex(of: "."), dot > rest.startIndex else { return nil }
+        let under = rest[rest.index(after: dot)...]
         guard under == domain || under == "localhost" else { return nil }
-        self = .label(labels[0])
+        self = .label(String(rest[..<dot]))
     }
 }
 
