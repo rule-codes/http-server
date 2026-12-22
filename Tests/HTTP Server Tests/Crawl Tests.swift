@@ -84,6 +84,20 @@ struct `Crawl Tests` {
         #expect(page.tags.first { $0.name == "a" }?["download"]?.isEmpty == true)
     }
 
+    @Test
+    func `a page gives its title, a property, its visible text and its weight without the stylesheet`() {
+        let answer = Self.page(
+            #"<title>Tea &amp; time</title><meta property="og:title" content="Tea"><style>h1{}</style>"#,
+            "<h1>Tea\n  &amp; time</h1><script>run()</script><style>p{}</style>"
+        )
+        let page = HTTP.Server.Crawl.Page(path: .init(unchecked: "/"), origin: Self.origin, response: answer)
+        #expect(page.title == "Tea & time")
+        #expect(page.property("og:title") == ["Tea"])
+        #expect(page.property("og:image").isEmpty)
+        #expect(page.text == "Tea & time")
+        #expect(page.weight == page.html.utf8.count - "<style>h1{}</style><style>p{}</style>".utf8.count)
+    }
+
     @Test(arguments: [
         ("a &lt;b&gt; &quot;c&quot; &#39;d&apos; &amp;e", "a <b> \"c\" 'd' &e"),
         ("&amp;lt; &copy; &", "&lt; &copy; &"),

@@ -42,6 +42,16 @@ extension HTTP.Server.Crawl.Page {
         tags.filter { $0.name == "meta" && $0["name"] == name }.compactMap { $0["content"] }
     }
 
+    public func property(_ name: String) -> [String] {
+        tags.filter { $0.name == "meta" && $0["property"] == name }.compactMap { $0["content"] }
+    }
+
+    public var title: String? {
+        html.firstRange(of: "<title>").flatMap { start in
+            html[start.upperBound...].firstRange(of: "</title>").map { Self.decoded(String(html[start.upperBound..<$0.lowerBound])) }
+        }
+    }
+
     public var description: String? { meta("description").first }
 
     public var canonicals: [String] {
@@ -62,6 +72,24 @@ extension HTTP.Server.Crawl.Page {
 
     public var links: [(path: IETF.RFC.`9110`.Target, rel: String?)] {
         tags.filter { $0.name == "a" }.compactMap { tag in tag["href"].map { (HTTP.Server.Crawl.path($0, origin: origin), tag["rel"]) } }
+    }
+
+    public var text: String {
+        var body = html.firstRange(of: "<body").map { String(html[$0.lowerBound...]) } ?? html
+        for name in ["style", "script"] {
+            while let open = body.firstRange(of: "<\(name)"), let close = body[open.upperBound...].firstRange(of: "</\(name)>") {
+                body.removeSubrange(open.lowerBound..<close.upperBound)
+            }
+        }
+        return Self.decoded(body.replacing(/<[^>]*>/, with: " ")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    public var weight: Int {
+        var rest = html
+        while let open = rest.firstRange(of: "<style>"), let close = rest[open.upperBound...].firstRange(of: "</style>") {
+            rest.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        return rest.utf8.count
     }
 
     static func isPage(_ response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> Bool {
