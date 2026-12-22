@@ -1,22 +1,76 @@
 # http-server
 
-Use this package to send RFC 9110 responses well: with an entity tag and a 304 when the reader already holds the answer, gzipped when the reader takes gzip, and with the request fields the answer varies on. Depend on `HTTP Server` and call `IETF.RFC.`9110`.Message.Response(delivering:to:tag:)` on the response your site made for a request, with the function that names a body's entity tag. To serve a function of an RFC 9110 request to an RFC 9110 response with Hummingbird, turn on the `Hummingbird` trait and use `HTTP.Server.Responder` from `HTTP Server Hummingbird`. Call `serve(host:port:)` on it to run the server until its task is cancelled or the process gets SIGTERM or SIGINT. To serve the same function over the fleet's own `socket`, `stream` and RFC 9112, turn on the `Socket` trait and use `HTTP.Server.Responder` from `HTTP Server Socket`, with the same initializers and `serve`; it takes an IP address as its host, and stops when its task is cancelled, after the open exchanges finish. To answer `/health` with your own probes, each with a deadline, use `HTTP.Server.Health` with `HTTP.Server.Probe`s. For a plain answer, `HTTP Server` builds a text answer, a typed body, a redirect (303) and a move (308).
+Use this package to send RFC 9110 responses well: with an entity tag and a 304 when the reader already holds the answer, gzipped when the reader takes gzip, and with the request fields the answer varies on.
 
-## Laws
+Class: composition.
 
-- A body is gzipped only when its media type is textual (`text/*`, JSON, XML, or a `+json` or `+xml` suffix), it is at least 1,024 bytes, and the request's `Accept-Encoding` takes gzip over identity. Without `Accept-Encoding` nothing is gzipped.
-- A gzipped answer has `Content-Encoding: gzip`, and every textual answer varies on `Accept-Encoding`, added after any `Vary` the site wrote; `Vary` is written through `IETF.RFC.`9110`.Negotiation.Vary`, so its field names go out lower case, which RFC 9110 reads as the same names.
-- An answer whose `Cache-Control` says `no-store` gets no entity tag and never a 304.
-- Every other answer gets the entity tag the caller's function names for its body, with `-gzip` added for the gzipped copy, so the two copies never share a tag. The package has no hash of its own. An answer without `Cache-Control` gets `no-cache`; a `Cache-Control` the site wrote is read and written back through `IETF.RFC.`9110`.Cache.Control`, in RFC 9111's directive order.
-- A 200 answer whose tag the request's `If-None-Match` names, weakly or as `*`, becomes a 304 with no body.
-- The last 256 gzipped bodies are kept by tag, so an answer asked for again is not compressed again.
-- Gzip compresses with the system's zlib at its best compression.
-- `HTTP.Server.Responder` refuses a request whose body is larger than `limit` gives for its media type with 413, and a request with a header RFC 9110 refuses with 400, without calling `answer`.
-- `IETF.RFC.`9110`.Negotiation.EncodingPreference.best(of:accepting:)` from ietf-rfc-9110 picks the encoding.
-- `HTTP.Server.Responder` gives `answer` at most `deadline` (30 seconds unless given) to receive the body and produce the response head. Past it the request gets 503 with `no-store` at once, even when the answer ignores cancellation; the answer is cancelled and left to finish by itself. A streamed body is written after the head and is not under the deadline.
-- An `HTTP.Server.Answer` is `.whole` or `.streamed`. A streamed answer's chunks are written as they come, with `X-Accel-Buffering: no` and, unless the answer wrote its own, `Cache-Control: no-store`. When the client closes the connection, iteration of the chunks is cancelled, so an `AsyncStream`'s `onTermination` runs, even while the stream is idle. `IETF.RFC.`9110`.Message.Response(delivering:to:tag:)` is for whole answers only.
-- `HTTP.Server.Responder` logs one `HTTP.Server.Event` per request: `answered` with method, path, status and the time to the head, or `cut` when the deadline passed. The path is logged without its query or fragment, which can carry tokens. `serve(host:port:)` logs `started` with the port it actually listens on (so port 0 works) and `stopped` when it ends. The default log writes one line per event to standard error, which is not buffered. Hummingbird's own log is turned down to errors.
-- `serve(host:port:)` throws `HTTP.Server.Responder.Error.unbound` when it could not start listening, for example because another server holds the port, and `.failed` when the server failed after it started. Cancelling its task stops it; it then returns without an error.
-- `HTTP.Server.Health.answer(_:)` answers only `/health` and `/health/live`, and returns nil for every other path. It answers GET and HEAD, and every other method with 405. Each answer has an empty body, `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
-- `/health` runs every probe at once, each under its own deadline (5 seconds unless given), and answers 200 only when every probe passes in time. A probe that fails, or that has not answered at its deadline, gives 503; a probe that hangs never makes `/health` hang. `/health/live` answers 200 and touches no probe.
-- `init(text:status:)` is `text/plain; charset=utf-8`. `init(redirect:)` is 303 See Other and `init(moved:)` is 308 Permanent Redirect, each with a `Location` field and no body.
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+
+## Install
+
+- `.package(url: "https://github.com/rule-codes/http-server", branch: "main")`
+- `.product(name: "HTTP Server", package: "http-server")`
+- `.product(name: "HTTP Server Hummingbird", package: "http-server")`
+- `.product(name: "HTTP Server Socket", package: "http-server")`
+- `.product(name: "HTTP Server Crawl", package: "http-server")`
+
+## Products
+
+- `HTTP Server` (library)
+- `HTTP Server Hummingbird` (library)
+- `HTTP Server Socket` (library)
+- `HTTP Server Crawl` (library)
+
+## Traits
+
+- `Hummingbird`
+- `Socket`
+
+## Platforms
+
+- macOS 27
+- iOS 27
+- tvOS 27
+- watchOS 27
+- visionOS 27
+
+## Interface
+
+### HTTP_Server
+
+- `HTTP.Server` (enum)
+- `HTTP.Server.Answer` (enum)
+- `HTTP.Server.Answer.Chunks` (typealias)
+- `HTTP.Server.Asset` (struct)
+- `HTTP.Server.Assets` (struct)
+- `HTTP.Server.Canonical` (struct)
+- `HTTP.Server.Delivery` (enum)
+- `HTTP.Server.Event` (enum)
+- `HTTP.Server.Fingerprint` (struct)
+- `HTTP.Server.Form` (enum)
+- `HTTP.Server.Health` (struct)
+- `HTTP.Server.Negotiation` (enum)
+- `HTTP.Server.Origin` (enum)
+- `HTTP.Server.Place` (enum)
+- `HTTP.Server.Probe` (struct)
+- `HTTP.Server.Redaction` (struct)
+- `HTTP.Server.Security` (struct)
+
+### HTTP_Server_Crawl
+
+- `HTTP.Server.Crawl` (struct)
+- `HTTP.Server.Crawl.Law` (enum)
+- `HTTP.Server.Crawl.Page` (struct)
+- `HTTP.Server.Crawl.Tag` (struct)
+- `HTTP.Server.Crawl.Violation` (struct)
+
+### HTTP_Server_Hummingbird
+
+- `HTTP.Server.Responder` (struct)
+- `HTTP.Server.Responder.Context` (typealias)
+- `HTTP.Server.Responder.Error` (enum)
+
+### HTTP_Server_Socket
+
+- `HTTP.Server.Responder` (struct)
+- `HTTP.Server.Responder.Error` (enum)
