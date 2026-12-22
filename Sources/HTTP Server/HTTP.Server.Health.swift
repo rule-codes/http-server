@@ -59,8 +59,5 @@ extension HTTP.Server.Health {
         return IETF.RFC.`9110`.Message.Response(status: .serviceUnavailable, headers: Self.headers, content: content)
     }
 
-    static let headers: IETF.RFC.`9110`.Message.Headers = [
-        IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store")),
-        IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Robots-Tag"), value: IETF.RFC.`9110`.Field.Value(unchecked: "noindex")),
-    ]
+    static let headers: IETF.RFC.`9110`.Message.Headers = [HTTP.Server.unstored, HTTP.Server.unindexed]
 }

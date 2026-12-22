@@ -2,9 +2,6 @@
     import Clock_Concurrency
     public import Byte
     public import HTTP
-    import IETF_RFC_4007
-    import IETF_RFC_4291
-    import IETF_RFC_791
     import HTTPTypes
     public import HTTP_Server
     public import Hummingbird
@@ -173,24 +170,16 @@
     }
 
     extension HTTP.Server.Responder {
-        static func name(of host: IETF.RFC.`3986`.URI.Host) -> String {
-            switch host {
-            case .ipv4(let address): address.description
-            case .ipv6(let scoped): scoped.address.description
-            case .registeredName(let name): name
-            }
-        }
-
         public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
             let running = Running()
             var logger = Logger(label: "HTTP Server Hummingbird")
             logger.logLevel = .error
             let application = Application(
                 responder: self,
-                configuration: ApplicationConfiguration(address: .hostname(Self.name(of: host), port: Int(port.value))),
+                configuration: ApplicationConfiguration(address: .hostname(HTTP.Server.name(of: host), port: Int(port.value))),
                 onServerRunning: { [log] channel in
                     running.flag.store(true, ordering: .sequentiallyConsistent)
-                    log(.started(host: Self.name(of: host), port: channel.localAddress?.port ?? Int(port.value)))
+                    log(.started(host: HTTP.Server.name(of: host), port: channel.localAddress?.port ?? Int(port.value)))
                 },
                 logger: logger
             )
@@ -206,7 +195,7 @@
                     return
                 }
                 guard running.flag.load(ordering: .sequentiallyConsistent) else {
-                    throw .unbound(host: Self.name(of: host), port: Int(port.value), reason: "\(error)")
+                    throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(error)")
                 }
                 throw error
             }

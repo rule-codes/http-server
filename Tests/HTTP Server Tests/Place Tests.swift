@@ -1,7 +1,9 @@
+import Byte
 import HTTP
 import HTTP_Server
 import IETF_RFC_1035
 import IETF_RFC_3986
+import IETF_RFC_9110
 import Testing
 
 @Suite
@@ -42,5 +44,21 @@ struct `Place Tests` {
         #expect(try Self.place("feed.nl.example.org", first: "feed") == nil)
         #expect(try Self.place("nl.example.com", first: "feed") == nil)
         #expect(try Self.place("example.com", first: "feed") == nil)
+    }
+
+    @Test
+    func `a request's place is read from its Host field, without the port`() throws {
+        func place(_ host: String?) throws -> HTTP.Server.Place? {
+            var headers = IETF.RFC.`9110`.Message.Headers()
+            if let host {
+                headers.append(IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: host)))
+            }
+            let request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: IETF.RFC.`9110`.Target(unchecked: "/"), headers: headers)
+            return HTTP.Server.Place(request, domain: try Self.domain())
+        }
+        #expect(try place("NL.localhost:8080") == .label("nl"))
+        #expect(try place("example.com") == .root)
+        #expect(try place("[::1]:8080") == nil)
+        #expect(try place(nil) == nil)
     }
 }

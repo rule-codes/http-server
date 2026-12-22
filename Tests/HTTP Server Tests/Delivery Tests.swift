@@ -163,3 +163,18 @@ struct `Builder Tests` {
         #expect(json.headers[.contentType].first?.description == "application/json; charset=utf-8")
     }
 }
+
+@Suite
+struct `Tag Tests` {
+    @Test(
+        arguments: [
+            ("", "cbf29ce484222325"),
+            ("a", "af63dc4c8601ec8c"),
+            ("foobar", "85944171f73967e8"),
+            ("asset-6400", "0a5a37bd2e1f2c38"),
+        ]
+    )
+    func `the tag of known bytes is their 64-bit FNV-1a in sixteen hex digits`(text: String, tag: String) {
+        #expect(HTTP.Server.Delivery.tag([Byte](utf8: text)) == .strong(tag))
+    }
+}

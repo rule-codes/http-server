@@ -13,11 +13,13 @@ let package = Package(
     ],
     products: [
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
+        .library(name: "HTTP Server Command", targets: ["HTTP Server Command"]),
         .library(name: "HTTP Server Hummingbird", targets: ["HTTP Server Hummingbird"]),
         .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
         .library(name: "HTTP Server Crawl", targets: ["HTTP Server Crawl"]),
     ],
     traits: [
+        .trait(name: "Command", description: "The options of a command that serves: the address and port it listens on, and the words for a port that is taken"),
         .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response"),
         .trait(name: "Socket", description: "A responder that serves HTTP/1.1 over socket, stream and RFC 9112, built from the same function"),
     ],
@@ -25,6 +27,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
+        .package(url: "https://github.com/rule-codes/command", branch: "main"),
         .package(url: "https://github.com/rule-codes/http", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
@@ -42,6 +45,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-791", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-7034", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9309", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9923", branch: "main"),
         .package(url: "https://github.com/rule-codes/w3c-csp3", branch: "main"),
         .package(url: "https://github.com/rule-codes/w3c-referrer-policy", branch: "main"),
         .package(url: "https://github.com/rule-codes/whatwg-fetch", branch: "main"),
@@ -90,12 +94,16 @@ let package = Package(
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
+                .product(name: "IETF RFC 4007", package: "ietf-rfc-4007"),
+                .product(name: "IETF RFC 4291", package: "ietf-rfc-4291"),
+                .product(name: "IETF RFC 791", package: "ietf-rfc-791"),
                 .product(name: "IETF RFC 6265", package: "ietf-rfc-6265"),
                 .product(name: "IETF RFC 6797", package: "ietf-rfc-6797"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "IANA Media Types", package: "iana-media-types"),
                 .product(name: "IETF RFC 9111", package: "ietf-rfc-9111"),
                 .product(name: "IETF RFC 9309", package: "ietf-rfc-9309"),
+                .product(name: "IETF RFC 9923", package: "ietf-rfc-9923"),
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP3", package: "w3c-csp3"),
                 .product(name: "W3C Referrer Policy", package: "w3c-referrer-policy"),
@@ -119,9 +127,6 @@ let package = Package(
                 ),
                 .product(name: "Terminal", package: "terminal", condition: .when(traits: ["Hummingbird"])),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "IETF RFC 4007", package: "ietf-rfc-4007", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "IETF RFC 4291", package: "ietf-rfc-4291", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "IETF RFC 791", package: "ietf-rfc-791", condition: .when(traits: ["Hummingbird"])),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Hummingbird"])),
                 .product(name: "HTTPTypes", package: "swift-http-types", condition: .when(traits: ["Hummingbird"])),
                 .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Hummingbird"])),
@@ -158,6 +163,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "HTTP Server Command",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "Command", package: "command", condition: .when(traits: ["Command"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Command"])),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
+                .product(name: "IETF RFC 791", package: "ietf-rfc-791", condition: .when(traits: ["Command"])),
+            ]
+        ),
+        .target(
             name: "HTTP Server Crawl",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal"),
@@ -168,6 +183,7 @@ let package = Package(
         .testTarget(
             name: "HTTP Server Tests",
             dependencies: [
+                .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
                 .product(name: "ISO 21320", package: "iso-21320"),
                 .target(name: "HTTP Server"),
@@ -182,6 +198,17 @@ let package = Package(
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP3", package: "w3c-csp3"),
                 .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
+            ]
+        ),
+        .testTarget(
+            name: "HTTP Server Command Tests",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .target(name: "HTTP Server Command"),
+                .product(name: "Command", package: "command", condition: .when(traits: ["Command"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Command"])),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
+                .product(name: "IETF RFC 791", package: "ietf-rfc-791", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(

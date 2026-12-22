@@ -13,7 +13,7 @@
     extension HTTP.Server.Responder {
         public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
             guard let address = Self.address(host: host, port: port) else {
-                throw .unbound(host: "\(host)", port: Int(port.value), reason: "\(host) is not an IP address")
+                throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(HTTP.Server.name(of: host)) is not an IP address")
             }
             let io: IO<Socket.Capabilities>
             do throws(Socket.Failure) {
@@ -25,9 +25,9 @@
             do throws(Socket.Failure) {
                 listener = try await Socket.Listener(on: address, io: io)
             } catch {
-                throw .unbound(host: "\(host)", port: Int(port.value), reason: "\(error)")
+                throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(error)")
             }
-            log(.started(host: "\(host)", port: Self.port(of: listener) ?? Int(port.value)))
+            log(.started(host: HTTP.Server.name(of: host), port: Self.port(of: listener) ?? Int(port.value)))
             let exchanges = Exchanges()
             while !Task.isCancelled {
                 let accepted: Socket.Accepted

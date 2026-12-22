@@ -10,6 +10,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `.package(url: "https://github.com/rule-codes/http-server", branch: "main")`
 - `.product(name: "HTTP Server", package: "http-server")`
+- `.product(name: "HTTP Server Command", package: "http-server")` (trait `Command`)
 - `.product(name: "HTTP Server Hummingbird", package: "http-server")`
 - `.product(name: "HTTP Server Socket", package: "http-server")`
 - `.product(name: "HTTP Server Crawl", package: "http-server")`
@@ -17,6 +18,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 ## Products
 
 - `HTTP Server` (library)
+- `HTTP Server Command` (library)
 - `HTTP Server Hummingbird` (library)
 - `HTTP Server Socket` (library)
 - `HTTP Server Crawl` (library)
@@ -47,14 +49,16 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `HTTP.Server.Delivery` (enum)
 - `HTTP.Server.Event` (enum)
 - `HTTP.Server.Fingerprint` (struct)
-- `HTTP.Server.Form` (enum)
 - `HTTP.Server.Health` (struct)
-- `HTTP.Server.Negotiation` (enum)
 - `HTTP.Server.Origin` (enum)
 - `HTTP.Server.Place` (enum)
 - `HTTP.Server.Probe` (struct)
 - `HTTP.Server.Redaction` (struct)
 - `HTTP.Server.Security` (struct)
+
+### HTTP_Server_Command
+
+- `HTTP.Server.Address` (struct)
 
 ### HTTP_Server_Crawl
 

@@ -2,6 +2,10 @@ import Byte
 import Google_Robots_Meta_Tag
 public import HTTP
 import IANA_Media_Types
+package import IETF_RFC_3986
+import IETF_RFC_4007
+import IETF_RFC_4291
+import IETF_RFC_791
 public import IETF_RFC_9110
 import IETF_RFC_9111
 
@@ -23,6 +27,14 @@ extension HTTP.Server {
     }
 
     static let forwarded = IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For")
+
+    package static func name(of host: IETF.RFC.`3986`.URI.Host) -> String {
+        switch host {
+        case .ipv4(let address): address.description
+        case .ipv6(let scoped): scoped.address.description
+        case .registeredName(let name): name
+        }
+    }
 
     public static func name(ofHost field: String) -> String {
         if field.hasPrefix("[") {

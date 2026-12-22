@@ -1,6 +1,7 @@
 public import HTTP
 public import IETF_RFC_1035
 public import IETF_RFC_3986
+public import IETF_RFC_9110
 
 extension HTTP.Server {
     public enum Place: Sendable, Hashable {
@@ -28,5 +29,21 @@ extension HTTP.Server.Place {
         let under = labels.dropFirst().joined(separator: ".")
         guard under == domain || under == "localhost" else { return nil }
         self = .label(labels[0])
+    }
+}
+
+extension HTTP.Server.Place {
+    public init?<Content>(
+        _ request: IETF.RFC.`9110`.Message.Request<Content>,
+        domain: IETF.RFC.`1035`.Domain,
+        first: String? = nil
+    ) {
+        guard let field = request.headers[.host].first?.description else { return nil }
+        do throws(IETF.RFC.`3986`.URI.Host.Error) {
+            let host = try IETF.RFC.`3986`.URI.Host(HTTP.Server.name(ofHost: field))
+            self.init(host: host, domain: domain, first: first)
+        } catch {
+            return nil
+        }
     }
 }

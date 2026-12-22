@@ -3,6 +3,7 @@ public import HTTP
 import HTTP_Server_Gzip
 import IETF_RFC_9110
 import IETF_RFC_9111
+import IETF_RFC_9923
 import Synchronization
 
 extension HTTP.Server {
@@ -16,11 +17,7 @@ extension HTTP.Server.Delivery {
     public static let capacity = 256
 
     public static func tag(_ bytes: [Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag {
-        var hash: Swift.UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in bytes {
-            hash ^= Swift.UInt64(byte.bitPattern)
-            hash &*= 0x0000_0100_0000_01b3
-        }
+        let hash = IETF.RFC.`9923`.`FNV-1a`<Swift.UInt64>.hash(bytes.lazy.map(\.bitPattern))
         let hex = Swift.String(hash, radix: 16, uppercase: false)
         return .init(
             value: Swift.String(repeating: "0", count: Swift.max(0, 16 - hex.count)) + hex,
