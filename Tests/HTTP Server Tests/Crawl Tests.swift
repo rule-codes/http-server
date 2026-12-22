@@ -71,6 +71,55 @@ struct `Crawl Tests` {
         #expect(crawl.llms.contains("Not found"))
     }
 
+    @Test
+    func `a page reads a robots meta, an alternate without an address and an attribute without a value`() {
+        let answer = Self.page(
+            #"<meta name="robots" content="noindex"><link rel="alternate" hreflang="nl"><link rel="alternate">"#,
+            "<a download href=\"/file\">file</a>"
+        )
+        let page = HTTP.Server.Crawl.Page(path: .init(unchecked: "/"), origin: Self.origin, response: answer)
+        #expect(!page.indexed)
+        #expect(page.alternates.map(\.language) == ["nl"])
+        #expect(page.alternates.map(\.address) == [""])
+        #expect(page.tags.first { $0.name == "a" }?["download"]?.isEmpty == true)
+    }
+
+    @Test(arguments: [
+        ("a &lt;b&gt; &quot;c&quot; &#39;d&apos; &amp;e", "a <b> \"c\" 'd' &e"),
+        ("&amp;lt; &copy; &", "&lt; &copy; &"),
+    ])
+    func `the five entities of HTML are decoded once, and any other ampersand stays`(encoded: String, decoded: String) {
+        #expect(HTTP.Server.Crawl.Page.decoded(encoded) == decoded)
+    }
+
+    @Test
+    func `a page answer with no body reads as an empty page`() {
+        let answer = Answer(status: .ok, type: .html.utf8)
+        let empty = Answer(status: .ok, headers: answer.headers, content: nil)
+        let page = HTTP.Server.Crawl.Page(path: .init(unchecked: "/"), origin: Self.origin, response: empty)
+        #expect(page.isPage && page.html.isEmpty && page.tags.isEmpty)
+    }
+
+    @Test
+    func `the server itself has no path, so it is never a page of the site`() async {
+        let crawl = await HTTP.Server.Crawl(origin: Self.origin, start: [.asterisk, .init(unchecked: "/x")]) { _ in Answer(text: "") }
+        #expect(crawl.address(.asterisk) == Self.origin)
+        #expect(!crawl.open(.asterisk))
+        #expect(crawl.indexed.isEmpty)
+    }
+
+    @Test
+    func `a listed address the crawl never reached answers 0, and a page with no description has 0 characters`() async {
+        let crawl = await HTTP.Server.Crawl(origin: Self.origin, limit: Cardinal.one) { target in
+            target.reference == "/sitemap.xml"
+                ? Answer(text: "<urlset><url><loc>\(Self.origin)/away</loc></url></urlset>")
+                : Self.page("", "<h1>Home</h1>")
+        }
+        let found = crawl.violations()
+        #expect(found.map(\.description).contains("/away: \(HTTP.Server.Crawl.Law.reached.rawValue): answers 0"))
+        #expect(found.contains { $0.law == .description && $0.detail == "0 characters" })
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func `each law names the page that breaks it`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }

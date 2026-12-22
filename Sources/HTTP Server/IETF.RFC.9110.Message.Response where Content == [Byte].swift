@@ -33,7 +33,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         }
 
         let written = headers[.cacheControl].first.map {
-            var input = [Byte](utf8: $0.description)[...]
+            var input = ArraySlice([Byte](utf8: $0.description))
             return IETF.RFC.`9111`.Cache.Control.coder.parse(&input)
         }
         headers.remove(.cacheControl)

@@ -37,3 +37,6 @@ extension HTTP.Server.Asset {
         )
     }
 }
+
+extension HTTP.Server.Asset: Swift.Equatable {}
+extension HTTP.Server.Asset: Swift.Hashable {}

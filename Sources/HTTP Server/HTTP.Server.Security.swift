@@ -39,24 +39,6 @@ extension HTTP.Server {
 extension HTTP.Server.Security {
     public static let year = IETF.RFC.`6797`.StrictTransportSecurity(maxAge: 31_536_000)
 
-    public static func baseline(
-        transport: IETF.RFC.`6797`.StrictTransportSecurity? = Self.year
-    ) -> Self {
-        Self(
-            transport: transport,
-            content: W3C.CSP3.Policy(
-                W3C.CSP3.Directive(.defaultSrc, sources: [.self]),
-                W3C.CSP3.Directive(.objectSrc, sources: [.none]),
-                W3C.CSP3.Directive(.baseURI, sources: [.self]),
-                W3C.CSP3.Directive(.frameAncestors, sources: [.none]),
-                W3C.CSP3.Directive(.formAction, sources: [.self])
-            ),
-            referrer: .strictOriginWhenCrossOrigin,
-            opener: .init(.sameOrigin),
-            framing: .forbidden
-        )
-    }
-
     public var fields: [IETF.RFC.`9110`.Field] {
         var fields: [IETF.RFC.`9110`.Field] = []
         fields.reserveCapacity(6)

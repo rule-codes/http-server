@@ -31,3 +31,6 @@ extension HTTP.Server.Canonical {
         return answer
     }
 }
+
+extension HTTP.Server.Canonical: Swift.Equatable {}
+extension HTTP.Server.Canonical: Swift.Hashable {}

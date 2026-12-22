@@ -36,4 +36,18 @@ struct `Origin Tests` {
         )
         #expect(!HTTP.Server.Origin.isAllowed(postBad, allowed: allowed))
     }
+
+    @Test(arguments: [
+        ("https://rule.codes/page", true),
+        ("https://evil.example/page", false),
+        ("http://[", false),
+    ])
+    func `a post without an Origin is judged by the origin of its referer`(referer: String, allowed: Bool) {
+        let request = IETF.RFC.`9110`.Message.Request<[Byte]>(
+            method: .post,
+            target: .init(unchecked: "/submit"),
+            headers: [IETF.RFC.`9110`.Field(name: .referer, value: .init(unchecked: referer))]
+        )
+        #expect(HTTP.Server.Origin.isAllowed(request, allowed: ["https://rule.codes"]) == allowed)
+    }
 }

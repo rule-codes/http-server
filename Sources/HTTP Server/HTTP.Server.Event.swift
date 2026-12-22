@@ -24,3 +24,5 @@ extension HTTP.Server.Event: CustomStringConvertible {
         return seconds * 1000 + attoseconds / 1_000_000_000_000_000
     }
 }
+
+extension HTTP.Server.Event: Swift.Hashable {}

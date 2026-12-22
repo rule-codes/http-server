@@ -38,3 +38,6 @@ extension HTTP.Server.Assets {
         return answer(path)
     }
 }
+
+extension HTTP.Server.Assets: Swift.Equatable {}
+extension HTTP.Server.Assets: Swift.Hashable {}

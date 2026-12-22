@@ -27,7 +27,7 @@
             } catch {
                 throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(error)")
             }
-            log(.started(host: HTTP.Server.name(of: host), port: Self.port(of: listener) ?? Int(port.value)))
+            log(.started(host: HTTP.Server.name(of: host), port: Self.port(of: listener, requested: Int(port.value))))
             let exchanges = Exchanges()
             while !Task.isCancelled {
                 let accepted: Socket.Accepted
@@ -73,18 +73,19 @@
             return nil
         }
 
-        static func port(of listener: borrowing Socket.Listener) -> Int? {
+        static func port(of listener: borrowing Socket.Listener, requested: Int) -> Int {
             let address: Socket.Address?
             do throws(Socket.Failure) {
                 address = try listener.address
             } catch {
-                return nil
+                return requested
             }
             switch address {
-            case .ipv4(let address): return Int("\(address.port)")
-            case .ipv6(let address): return Int("\(address.port)")
-            case .unix, nil: return nil
+            case .ipv4(let address): if let bound = Int("\(address.port)") { return bound }
+            case .ipv6(let address): if let bound = Int("\(address.port)") { return bound }
+            case .unix, nil: break
             }
+            return requested
         }
     }
 #endif

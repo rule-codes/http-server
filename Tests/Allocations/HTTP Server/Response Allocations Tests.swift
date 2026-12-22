@@ -53,13 +53,6 @@
         }
 
         @Test
-        func `the baseline security builds its policy of five directives`() {
-            Self.record("HTTP.Server.Security.baseline(transport:)", expected: 6) {
-                Benchmark.consume(HTTP.Server.Security.baseline())
-            }
-        }
-
-        @Test
         func `a delivery tag builds its text`() {
             Self.record("HTTP.Server.Delivery.tag(_:)", expected: 1) {
                 Benchmark.consume(HTTP.Server.Delivery.tag(Self.body))

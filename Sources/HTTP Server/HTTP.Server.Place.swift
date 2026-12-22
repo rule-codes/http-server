@@ -15,7 +15,7 @@ extension HTTP.Server.Place {
     public init?(host: IETF.RFC.`3986`.URI.Host, domain: IETF.RFC.`1035`.Domain, first: String? = nil) {
         guard let name = host.registeredNameValue?.lowercased() else { return nil }
         let domain = domain.name.lowercased()
-        var rest = name[...]
+        var rest = Substring(name)
         if let first {
             let label = rest.prefix { $0 != "." }
             guard label == first.lowercased() else { return nil }

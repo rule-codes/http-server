@@ -51,3 +51,6 @@ extension HTTP.Server.Crawl.Tag {
         self.init(name: name.lowercased(), attributes: attributes)
     }
 }
+
+extension HTTP.Server.Crawl.Tag: Swift.Equatable {}
+extension HTTP.Server.Crawl.Tag: Swift.Hashable {}

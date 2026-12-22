@@ -5,6 +5,7 @@ import IANA_Media_Types
 import IETF_RFC_3986
 import IETF_RFC_7034
 import IETF_RFC_9110
+import IETF_RFC_9111
 import Testing
 import W3C_CSP3
 import WHATWG_HTML_Cross_Origin_Opener_Policy
@@ -125,5 +126,63 @@ struct `Site Tests` {
         headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For"), value: IETF.RFC.`9110`.Field.Value(unchecked: "1.1.1.1, 2.2.2.2")))
         headers.append(IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For"), value: IETF.RFC.`9110`.Field.Value(unchecked: "3.3.3.3,\t 4.4.4.4")))
         #expect(HTTP.Server.client(headers) == "4.4.4.4")
+    }
+
+    @Test
+    func `a fingerprinted asset is named by its content's tag and lasts`() throws {
+        let fingerprint = HTTP.Server.Fingerprint(prefix: "/style.", suffix: ".css")
+        let asset = try HTTP.Server.Asset.fingerprinted(fingerprint, type: .css, content: [Byte](utf8: "a"))
+        #expect(asset.path == (try IETF.RFC.`3986`.URI.Path("/style.af63dc4c8601ec8c.css")))
+        #expect(asset.lasting && fingerprint.contains(asset.path))
+    }
+
+    @Test(arguments: ["9.9.9.9", "9.9.9.9,", "1.1.1.1, 9.9.9.9,,"])
+    func `the client is read from one address and past trailing commas`(forwarded: String) {
+        let headers: IETF.RFC.`9110`.Message.Headers = [
+            IETF.RFC.`9110`.Field(name: .init(unchecked: "X-Forwarded-For"), value: .init(unchecked: forwarded))
+        ]
+        #expect(HTTP.Server.client(headers) == "9.9.9.9")
+    }
+
+    @Test
+    func `a host name is read without its port, and lowercased unless it is bracketed`() {
+        #expect(HTTP.Server.name(ofHost: "Rule.Codes:443") == "rule.codes")
+        #expect(HTTP.Server.name(ofHost: "[::1]:8080") == "[::1]")
+    }
+
+    @Test
+    func `pages and JSON documents are listable, and a type that does not parse is left alone`() {
+        #expect(HTTP.Server.isListable(.html) && HTTP.Server.isListable(.json))
+        #expect(!HTTP.Server.isListable(.css))
+        var answer = Answer(status: .ok, headers: [IETF.RFC.`9110`.Field(name: .contentType, value: .init(unchecked: "nonsense"))], content: [])
+        answer.unindex()
+        #expect(field(answer, "X-Robots-Tag").isEmpty)
+    }
+
+    @Test(arguments: [("noindex", false), ("noarchive", true), ("noarchive, noindex", false), ("noarchive,nosnippet", true)])
+    func `an answer is indexed unless a robots directive says noindex`(directives: String, indexed: Bool) {
+        let answer = Answer(status: .ok, headers: [IETF.RFC.`9110`.Field(name: .init(unchecked: "X-Robots-Tag"), value: .init(unchecked: directives))], content: [])
+        #expect(answer.isIndexed == indexed)
+    }
+
+    @Test
+    func `caching an answer replaces the cache control it had`() {
+        var answer = Answer(text: "hi")
+        answer.last()
+        var control = IETF.RFC.`9111`.Cache.Control()
+        control.noStore = true
+        answer.cache(control)
+        #expect(field(answer, "Cache-Control") == ["no-store"])
+    }
+
+    @Test
+    func `a request for the server itself moves to the root of the canonical host`() throws {
+        let canonical = try #require(HTTP.Server.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law")))
+        let request = IETF.RFC.`9110`.Message.Request<[Byte]>(
+            method: .options,
+            target: .asterisk,
+            headers: [IETF.RFC.`9110`.Field(name: .host, value: .init(unchecked: "www.rule.law"))]
+        )
+        #expect(field(try #require(canonical.answer(request)), "Location") == ["https://rule.law/"])
     }
 }

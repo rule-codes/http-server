@@ -74,7 +74,7 @@
             let answered = await answer(
                 IETF.RFC.`9110`.Message.Request(
                     method: IETF.RFC.`9110`.Method(rawValue: request.method.description),
-                    target: IETF.RFC.`9110`.Target(unchecked: request.head.path ?? "/"),
+                    target: IETF.RFC.`9110`.Target(unchecked: request.head.target),
                     headers: IETF.RFC.`9110`.Message.Headers(fields),
                     content: content.isEmpty ? nil : content
                 )
@@ -90,7 +90,7 @@
             let clock = ContinuousClock()
             let started = clock.now
             let method = request.method.description
-            let path = String((request.head.path ?? "/").prefix { $0 != "?" && $0 != "#" })
+            let path = String(request.head.target.prefix { $0 != "?" && $0 != "#" })
             let received: Received?
             do {
                 received = try await clock.within(deadline) { () async throws(CancellationError) -> Received? in
@@ -159,6 +159,15 @@
         }
     }
 
+    extension HTTPRequest {
+        var target: String {
+            switch path {
+            case let path?: path
+            case nil: "/"
+            }
+        }
+    }
+
     extension HTTPFields {
         init(_ headers: IETF.RFC.`9110`.Message.Headers) {
             self.init()
@@ -179,7 +188,9 @@
                 configuration: ApplicationConfiguration(address: .hostname(HTTP.Server.name(of: host), port: Int(port.value))),
                 onServerRunning: { [log] channel in
                     running.flag.store(true, ordering: .sequentiallyConsistent)
-                    log(.started(host: HTTP.Server.name(of: host), port: channel.localAddress?.port ?? Int(port.value)))
+                    var bound = Int(port.value)
+                    if let chosen = channel.localAddress?.port { bound = chosen }
+                    log(.started(host: HTTP.Server.name(of: host), port: bound))
                 },
                 logger: logger
             )

@@ -47,16 +47,16 @@ extension HTTP.Server.Crawl {
     }
 
     public func address(_ path: IETF.RFC.`9110`.Target) -> String {
-        let text = path.reference ?? ""
+        let text = path.text
         return origin + (text == "/" ? "" : text)
     }
 
     static func isLocal(_ path: IETF.RFC.`9110`.Target) -> Bool {
-        let text = path.reference ?? ""
+        let text = path.text
         return text.hasPrefix("/") && !text.hasPrefix("//")
     }
 
-    public var indexed: [Page] { pages.values.filter(\.indexed).sorted { ($0.path.reference ?? "") < ($1.path.reference ?? "") } }
+    public var indexed: [Page] { pages.values.filter(\.indexed).sorted { $0.path.text < $1.path.text } }
 
     public func open(_ path: IETF.RFC.`9110`.Target) -> Bool {
         let crawler: IETF.RFC.`9309`.User.Agent
@@ -67,7 +67,7 @@ extension HTTP.Server.Crawl {
             return false
         }
         do throws(IETF.RFC.`9309`.Path.Error) {
-            target = try IETF.RFC.`9309`.Path(path.reference ?? "")
+            target = try IETF.RFC.`9309`.Path(path.text)
         } catch {
             return false
         }
@@ -83,7 +83,7 @@ extension HTTP.Server.Crawl {
                 found.append(HTTP.Server.Crawl.Violation(path: path, law: .reached, detail: "answers \(pages[path]?.status.code ?? 0)"))
             }
         }
-        for page in pages.values.sorted(by: { ($0.path.reference ?? "") < ($1.path.reference ?? "") }) {
+        for page in pages.values.sorted(by: { $0.path.text < $1.path.text }) {
             let path = page.path
             let address = address(path)
             if page.isPage, page.status == .ok, page.indexed != listed.contains(address) {
@@ -95,7 +95,7 @@ extension HTTP.Server.Crawl {
             for link in page.links where Self.isLocal(link.path) && link.rel?.contains("nofollow") != true {
                 guard let target = pages[link.path] else { continue }
                 if target.status != .ok {
-                    found.append(HTTP.Server.Crawl.Violation(path: path, law: .links, detail: "\(link.path.reference ?? "") answers \(target.status.code)"))
+                    found.append(HTTP.Server.Crawl.Violation(path: path, law: .links, detail: "\(link.path.text) answers \(target.status.code)"))
                 }
             }
             guard page.isPage, page.status == .ok else { continue }
@@ -130,3 +130,10 @@ extension HTTP.Server.Crawl {
         return found
     }
 }
+
+extension IETF.RFC.`9110`.Target {
+    var text: String { reference ?? "" }
+}
+
+extension HTTP.Server.Crawl: Swift.Equatable {}
+extension HTTP.Server.Crawl: Swift.Hashable {}

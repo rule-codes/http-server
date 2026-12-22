@@ -1,4 +1,9 @@
 #if Socket && !os(Windows)
+    #if canImport(Darwin)
+        import Darwin
+    #elseif canImport(Glibc)
+        import Glibc
+    #endif
     import Async_Promise
     import Byte
     import HTTP
@@ -336,6 +341,111 @@
             #expect(rest.isEmpty)
             #expect(events.all.contains { if case .answered("GET", "/open", 200, _) = $0 { true } else { false } })
             #expect(events.all.last == .stopped)
+        }
+
+        @Test
+        func `the server options are asked for by an asterisk, and a body is limited by its media type`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(
+                limit: { type in type?.description.hasPrefix("text/plain") == true ? 64 : 0 },
+                log: events.log,
+                answer: { request in plain("took \((request.content ?? []).count)") }
+            )
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("OPTIONS * HTTP/1.1\r\nHost: localhost\r\nContent-Type: text/plain\r\nContent-Length: 4\r\n\r\nfour")
+            let answer = await socket.read(until: "took 4")
+            socket.close()
+            #expect(answer.hasSuffix("took 4"))
+            #expect(events.all.contains { if case .answered("OPTIONS", "/", 200, _) = $0 { true } else { false } })
+        }
+
+        @Test
+        func `an HTTP/1.0 connection that asked to stay open stays open after a cut answer`() async throws {
+            let events = Events()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                deadline: .milliseconds(100),
+                log: events.log,
+                answer: { _ in
+                    do {
+                        try await Task.sleep(for: .seconds(60))
+                    } catch {}
+                    return plain("late")
+                }
+            )
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /slow HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
+            let answer = await socket.read(until: "\r\n\r\n")
+            #expect(answer.hasPrefix("HTTP/1.1 503") || answer.hasPrefix("HTTP/1.0 503"))
+            #expect(answer.lowercased().contains("connection: keep-alive"))
+            #expect(!(await socket.ended(within: .milliseconds(300))))
+            socket.close()
+        }
+
+        @Test
+        func `what a client sends into an open stream is discarded`() async throws {
+            let events = Events()
+            let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) }
+            )
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send("GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            continuation.yield([Byte](utf8: "data: one\n\n"))
+            _ = await socket.read(until: "data: one")
+            socket.send("GET /ignored HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            try await Task.sleep(for: .milliseconds(100))
+            continuation.yield([Byte](utf8: "data: two\n\n"))
+            let rest = await socket.read(until: "data: two")
+            socket.close()
+            #expect(rest.contains("data: two"))
+            #expect(!rest.contains("HTTP/1.1"))
+        }
+
+        @Test
+        func `a server that cannot listen says where and why`() async throws {
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }, answer: { _ in plain("never") })
+            let named = try IETF.RFC.`3986`.URI.Host("localhost")
+            do throws(HTTP.Server.Responder.Error) {
+                try await responder.serve(host: named, port: .init(80))
+                Issue.record("a server listened on a name")
+            } catch {
+                #expect("\(error)".hasPrefix("could not listen on "))
+                #expect("\(error)".hasSuffix("is not an IP address"))
+            }
+        }
+
+        @Test
+        func `the standard log writes an event to standard error as one line`() throws {
+            var ends: [Int32] = [0, 0]
+            try #require(unsafe pipe(&ends) == 0)
+            let kept = dup(2)
+            try #require(kept >= 0)
+            dup2(ends[1], 2)
+            HTTP.Server.Responder.stderr(.started(host: "log.test", port: 4242))
+            dup2(kept, 2)
+            closing(kept)
+            closing(ends[1])
+            var written: [UInt8] = []
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let count = buffer.withUnsafeMutableBytes { unsafe read(ends[0], $0.baseAddress, $0.count) }
+                if count <= 0 { break }
+                written += buffer[..<count]
+            }
+            closing(ends[0])
+            #expect(String(decoding: written, as: UTF8.self).contains("\(HTTP.Server.Event.started(host: "log.test", port: 4242))\n"))
         }
 
         @Test

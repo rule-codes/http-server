@@ -13,7 +13,3 @@ extension HTTP.Server.Crawl {
         case reached = "every address the sitemap lists answers 200"
     }
 }
-
-extension HTTP.Server.Crawl.Law {
-    public var text: String { rawValue }
-}

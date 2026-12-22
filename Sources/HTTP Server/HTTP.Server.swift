@@ -17,7 +17,7 @@ extension HTTP.Server {
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         var last: Substring?
         for field in headers where field.name == forwarded {
-            var text = field.value.text[...]
+            var text = Substring(field.value.text)
             while text.last == "," { text = text.dropLast() }
             if !text.isEmpty { last = text.lastIndex(of: ",").map { text[text.index(after: $0)...] } ?? text }
         }
@@ -60,7 +60,7 @@ extension HTTP.Server {
     }
 
     static func forbidsIndex(_ directives: String) -> Bool {
-        var rest = directives[...]
+        var rest = Substring(directives)
         while !rest.isEmpty {
             let end = rest.firstIndex(of: ",") ?? rest.endIndex
             if rest[..<end].trimmingPrefix(" ") == "noindex" { return true }

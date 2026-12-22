@@ -18,10 +18,6 @@ extension HTTP.Server.Health {
 
     public static let live = "/health/live"
 
-    public func ready() async -> Bool {
-        await failure() == nil
-    }
-
     public func failure() async -> String? {
         guard probes.count > 1 else {
             guard let probe = probes.first else { return nil }

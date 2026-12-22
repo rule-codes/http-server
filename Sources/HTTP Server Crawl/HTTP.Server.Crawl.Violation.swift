@@ -17,5 +17,5 @@ extension HTTP.Server.Crawl {
 }
 
 extension HTTP.Server.Crawl.Violation: CustomStringConvertible {
-    public var description: String { "\(path.reference ?? ""): \(law.text): \(detail)" }
+    public var description: String { "\(path.text): \(law.rawValue): \(detail)" }
 }

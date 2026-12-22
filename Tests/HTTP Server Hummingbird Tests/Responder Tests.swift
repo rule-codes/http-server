@@ -27,7 +27,7 @@
         func `a request reaches the answer as an RFC 9110 request, with its host, and its answer goes back`() async throws {
             let application = Application(responder: Self.responder)
             try await application.test(.live) { client in
-                try await client.execute(uri: "/apps", method: .post, body: ByteBuffer(string: "four")) { response in
+                try await client.execute(uri: "/apps", method: .post, headers: [.contentType: "text/plain"], body: ByteBuffer(string: "four")) { response in
                     #expect(response.status == .ok)
                     let text = String(buffer: response.body)
                     #expect(text == "POST localhost 4")

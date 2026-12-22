@@ -162,6 +162,40 @@ struct `Builder Tests` {
         #expect(json.status == .created)
         #expect(json.headers[.contentType].first?.description == "application/json; charset=utf-8")
     }
+
+    @Test
+    func `a delivery tag is the FNV-1a hash of the bytes, strong, in sixteen hex digits`() {
+        #expect(HTTP.Server.Delivery.tag([]).value == "cbf29ce484222325")
+        #expect(HTTP.Server.Delivery.tag([Byte](utf8: "a")).value == "af63dc4c8601ec8c")
+        #expect(!HTTP.Server.Delivery.tag([]).isWeak)
+    }
+
+    @Test
+    func `an answer with no body and no type is delivered empty, tagged by the default tag`() {
+        let answer = Answer(status: .ok, headers: [], content: nil)
+        let request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: .init(unchecked: "/"))
+        let delivered = Answer(delivering: answer, to: request)
+        #expect((delivered.content ?? []).isEmpty)
+        #expect(field(delivered, "ETag") == ["\"cbf29ce484222325\""])
+        #expect(field(delivered, "Cache-Control") == ["no-cache"])
+        #expect(field(delivered, "Vary").isEmpty)
+    }
+
+    @Test
+    func `an answer that is not to be stored is gzipped afresh and carries no tag`() throws {
+        var answer = Answer(html: String(repeating: "<p>personal</p>", count: 200))
+        answer.personalize()
+        let request = IETF.RFC.`9110`.Message.Request<[Byte]>(
+            method: .get,
+            target: .init(unchecked: "/"),
+            headers: [IETF.RFC.`9110`.Field(name: .acceptEncoding, value: .init(unchecked: "gzip"))]
+        )
+        let delivered = Answer(delivering: answer, to: request)
+        #expect(field(delivered, "Content-Encoding") == ["gzip"])
+        #expect((try #require(delivered.content)).prefix(2).map(\.bitPattern) == [0x1f, 0x8b])
+        #expect(field(delivered, "ETag").isEmpty)
+        #expect(field(delivered, "Cache-Control") == ["no-store"])
+    }
 }
 
 @Suite
