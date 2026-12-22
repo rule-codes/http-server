@@ -59,7 +59,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         }
         var serialized: [Byte] = []
         IETF.RFC.`9111`.Cache.Control.coder.serialize(control, into: &serialized)
-        headers.append(IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.map(\.bitPattern), as: UTF8.self))))
+        headers.append(IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.lazy.map(\.bitPattern), as: UTF8.self))))
         if !varied.isEmpty {
             headers.append(IETF.RFC.`9110`.Field(name: .vary, value: IETF.RFC.`9110`.Field.Value(unchecked: IETF.RFC.`9110`.Negotiation.Vary(fieldNames: varied).headerValue)))
         }

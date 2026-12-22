@@ -102,7 +102,28 @@ extension HTTP.Server.Crawl.Page {
     }
 
     public static func decoded(_ text: String) -> String {
-        text.replacing("&lt;", with: "<").replacing("&gt;", with: ">").replacing("&quot;", with: "\"")
-            .replacing("&#39;", with: "'").replacing("&apos;", with: "'").replacing("&amp;", with: "&")
+        guard text.utf8.contains(UInt8(ascii: "&")) else { return text }
+        var decoded = String()
+        decoded.reserveCapacity(text.utf8.count)
+        var rest = text[...]
+        while let start = rest.firstIndex(of: "&") {
+            decoded += rest[..<start]
+            rest = rest[start...]
+            let (character, length) = entity(rest)
+            decoded.append(character)
+            rest = rest.dropFirst(length)
+        }
+        decoded += rest
+        return decoded
+    }
+
+    private static func entity(_ rest: Substring) -> (Character, Int) {
+        if rest.hasPrefix("&lt;") { return ("<", 4) }
+        if rest.hasPrefix("&gt;") { return (">", 4) }
+        if rest.hasPrefix("&quot;") { return ("\"", 6) }
+        if rest.hasPrefix("&#39;") { return ("'", 5) }
+        if rest.hasPrefix("&apos;") { return ("'", 6) }
+        if rest.hasPrefix("&amp;") { return ("&", 5) }
+        return ("&", 1)
     }
 }

@@ -84,7 +84,7 @@ extension HTTP.Server {
         IETF.RFC.`9111`.Cache.Control.coder.serialize(control, into: &serialized)
         return IETF.RFC.`9110`.Field(
             name: .cacheControl,
-            value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.map(\.bitPattern), as: UTF8.self))
+            value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.lazy.map(\.bitPattern), as: UTF8.self))
         )
     }
 

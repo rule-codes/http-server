@@ -23,19 +23,13 @@ extension HTTP.Server.Health {
     }
 
     public func failure() async -> String? {
-        await withTaskGroup(of: String?.self) { group in
+        guard probes.count > 1 else {
+            guard let probe = probes.first else { return nil }
+            return await probe.failure()
+        }
+        return await withTaskGroup(of: String?.self) { group in
             for probe in probes {
-                group.addTask {
-                    do {
-                        return try await ContinuousClock().within(probe.deadline) { () async throws(CancellationError) in
-                            let reason = await probe.examine()
-                            if Task.isCancelled { throw CancellationError() }
-                            return reason
-                        }
-                    } catch {
-                        return "a probe did not answer in \(probe.deadline)"
-                    }
-                }
+                group.addTask { await probe.failure() }
             }
             while let reason = await group.next() {
                 guard let reason else { continue }
@@ -63,4 +57,18 @@ extension HTTP.Server.Health {
         IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: "no-store")),
         IETF.RFC.`9110`.Field(name: IETF.RFC.`9110`.Field.Name(unchecked: "X-Robots-Tag"), value: IETF.RFC.`9110`.Field.Value(unchecked: "noindex")),
     ]
+}
+
+extension HTTP.Server.Probe {
+    func failure() async -> String? {
+        do {
+            return try await ContinuousClock().within(deadline) { () async throws(CancellationError) in
+                let reason = await examine()
+                if Task.isCancelled { throw CancellationError() }
+                return reason
+            }
+        } catch {
+            return "a probe did not answer in \(deadline)"
+        }
+    }
 }
