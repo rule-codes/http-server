@@ -25,6 +25,15 @@ import Testing
     }
 
     @Test
+    func `what follows a prefix the caller names is replaced, and every other path is logged as it is`() {
+        let redaction = HTTP.Server.Redaction(prefixes: ["/publish/"])
+        #expect(redaction.redacted("/publish/https://example.com/hooks/hidden?token=t#top") == "/publish/<redacted>")
+        #expect(redaction.redacted("/publish/") == "/publish/")
+        #expect(redaction.redacted("/publish") == "/publish")
+        #expect(redaction.redacted("/messages/publish/1") == "/messages/publish/1")
+    }
+
+    @Test
     func `Authorization and Cookie are replaced unless the caller says otherwise`() {
         let given = headers([("Authorization", "Bearer secret"), ("Cookie", "session=s"), ("Accept", "text/html")])
         #expect(HTTP.Server.Redaction().redacted(given) == headers([("Authorization", "<redacted>"), ("Cookie", "<redacted>"), ("Accept", "text/html")]))

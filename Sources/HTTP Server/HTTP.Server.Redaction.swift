@@ -8,9 +8,17 @@ extension HTTP.Server {
 
         public let query: [String]
 
-        public init(fields: [IETF.RFC.`9110`.Field.Name] = [.authorization, .cookie], cookies: [String] = [], query: [String] = []) {
+        public let prefixes: [String]
+
+        public init(
+            fields: [IETF.RFC.`9110`.Field.Name] = [.authorization, .cookie],
+            cookies: [String] = [],
+            query: [String] = [],
+            prefixes: [String] = []
+        ) {
             self.fields = HTTP.Exchange.Redaction(fields: fields, cookies: cookies)
             self.query = query
+            self.prefixes = prefixes
         }
     }
 }
@@ -29,6 +37,7 @@ extension HTTP.Server.Redaction {
     }
 
     public func redacted(_ target: String) -> String {
+        if let prefix = prefixes.first(where: target.hasPrefix), target != prefix { return "\(prefix)\(HTTP.Exchange.Redaction.placeholder)" }
         guard !query.isEmpty, let mark = target.firstIndex(of: "?") else { return target }
         let fragment = target[mark...].firstIndex(of: "#") ?? target.endIndex
         let pairs = target[target.index(after: mark)..<fragment].split(separator: "&", omittingEmptySubsequences: false).map { pair in
