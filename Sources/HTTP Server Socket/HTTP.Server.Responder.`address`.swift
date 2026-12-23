@@ -12,6 +12,26 @@
 
     extension HTTP.Server.Responder {
         public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
+            let ended = await withTaskGroup(of: Result<Void, HTTP.Server.Responder.Error>.self) { group in
+                group.addImmediateTask { await Self.signalled() }
+                group.addTask {
+                    do throws(HTTP.Server.Responder.Error) {
+                        return .success(try await listen(host: host, port: port))
+                    } catch {
+                        return .failure(error)
+                    }
+                }
+                var ended: Result<Void, HTTP.Server.Responder.Error> = .success(())
+                for await each in group {
+                    group.cancelAll()
+                    if case .failure = each { ended = each }
+                }
+                return ended
+            }
+            try ended.get()
+        }
+
+        private func listen(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
             guard let address = Self.address(host: host, port: port) else {
                 throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(HTTP.Server.name(of: host)) is not an IP address")
             }

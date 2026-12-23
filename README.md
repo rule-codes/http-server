@@ -10,22 +10,20 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `.package(url: "https://github.com/rule-codes/http-server", branch: "main")`
 - `.product(name: "HTTP Server", package: "http-server")`
-- `.product(name: "HTTP Server Command", package: "http-server")` (trait `Command`)
-- `.product(name: "HTTP Server Hummingbird", package: "http-server")`
-- `.product(name: "HTTP Server Socket", package: "http-server")`
+- `.product(name: "HTTP Server Command", package: "http-server")`, which needs `traits: ["Command"]` on the `.package` line
+- `.product(name: "HTTP Server Socket", package: "http-server")`, which needs `traits: ["Socket"]` on the `.package` line
 - `.product(name: "HTTP Server Crawl", package: "http-server")`
 
 ## Products
 
 - `HTTP Server` (library)
 - `HTTP Server Command` (library)
-- `HTTP Server Hummingbird` (library)
 - `HTTP Server Socket` (library)
 - `HTTP Server Crawl` (library)
 
 ## Traits
 
-- `Hummingbird`
+- `Command`
 - `Socket`
 
 ## Platforms
@@ -67,12 +65,6 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `HTTP.Server.Crawl.Page` (struct)
 - `HTTP.Server.Crawl.Tag` (struct)
 - `HTTP.Server.Crawl.Violation` (struct)
-
-### HTTP_Server_Hummingbird
-
-- `HTTP.Server.Responder` (struct)
-- `HTTP.Server.Responder.Context` (typealias)
-- `HTTP.Server.Responder.Error` (enum)
 
 ### HTTP_Server_Socket
 

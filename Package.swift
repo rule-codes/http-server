@@ -14,13 +14,11 @@ let package = Package(
     products: [
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
         .library(name: "HTTP Server Command", targets: ["HTTP Server Command"]),
-        .library(name: "HTTP Server Hummingbird", targets: ["HTTP Server Hummingbird"]),
         .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
         .library(name: "HTTP Server Crawl", targets: ["HTTP Server Crawl"]),
     ],
     traits: [
         .trait(name: "Command", description: "The options of a command that serves: the address and port it listens on, and the words for a port that is taken"),
-        .trait(name: "Hummingbird", description: "A Hummingbird responder built from a function of an RFC 9110 request to an RFC 9110 response"),
         .trait(name: "Socket", description: "A responder that serves HTTP/1.1 over socket, stream and RFC 9112, built from the same function"),
     ],
     dependencies: [
@@ -53,6 +51,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/google-robots-meta-tag", branch: "main"),
         .package(url: "https://github.com/rule-codes/terminal", branch: "main"),
         .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
+        .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
+        .package(url: "https://github.com/rule-codes/process", branch: "main"),
         .package(url: "https://github.com/rule-codes/ownership", branch: "main"),
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
         .package(url: "https://github.com/rule-codes/io", branch: "main"),
@@ -70,11 +70,6 @@ let package = Package(
             branch: "main",
             traits: [.defaults, .trait(name: "Coder", condition: .when(traits: ["Socket"]))]
         ),
-        .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0"),
-        .package(url: "https://github.com/hummingbird-project/hummingbird.git", exact: "2.28.1"),
-        .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
-        .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
-        .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.6.0"),
     ],
     targets: [
         .target(
@@ -114,28 +109,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "HTTP Server Hummingbird",
-            dependencies: [
-                .target(name: "HTTP Server"),
-                .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "Byte", package: "byte", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "HTTP", package: "http", condition: .when(traits: ["Hummingbird"])),
-                .product(
-                    name: "ISO 9945 Kernel Terminal",
-                    package: "iso-9945",
-                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Hummingbird"])
-                ),
-                .product(name: "Terminal", package: "terminal", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "HTTPTypes", package: "swift-http-types", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "Logging", package: "swift-log", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "NIOCore", package: "swift-nio", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle", condition: .when(traits: ["Hummingbird"])),
-            ]
-        ),
-        .target(
             name: "HTTP Server Socket",
             dependencies: [
                 .target(name: "HTTP Server"),
@@ -155,6 +128,12 @@ let package = Package(
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Socket"])),
                 .product(name: "IO", package: "io", condition: .when(traits: ["Socket"])),
                 .product(name: "IP Address", package: "ip-address", condition: .when(traits: ["Socket"])),
+                .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Socket"])),
+                .product(
+                    name: "Kernel Signal",
+                    package: "kernel",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Socket"])
+                ),
                 .product(name: "Ownership", package: "ownership", condition: .when(traits: ["Socket"])),
                 .product(name: "Socket", package: "socket", condition: .when(traits: ["Socket"])),
                 .product(name: "Socket Event", package: "socket", condition: .when(traits: ["Socket"])),
@@ -211,21 +190,29 @@ let package = Package(
                 .product(name: "IETF RFC 791", package: "ietf-rfc-791", condition: .when(traits: ["Command"])),
             ]
         ),
-        .testTarget(
-            name: "HTTP Server Hummingbird Tests",
+        .executableTarget(
+            name: "_Serve Test Process",
             dependencies: [
                 .target(name: "HTTP Server"),
-                .target(name: "HTTP Server Hummingbird"),
-                .product(name: "Async Promise", package: "async"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "HTTP", package: "http"),
-                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
-                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
-                .product(name: "HTTPTypes", package: "swift-http-types", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "HummingbirdTesting", package: "hummingbird", condition: .when(traits: ["Hummingbird"])),
-                .product(name: "ServiceLifecycleTestKit", package: "swift-service-lifecycle", condition: .when(traits: ["Hummingbird"])),
-            ]
+                .target(name: "HTTP Server Socket"),
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Socket"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Socket"])),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Socket"])),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Socket"])),
+                .product(
+                    name: "ISO 9945 Kernel Terminal",
+                    package: "iso-9945",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Socket"])
+                ),
+                .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Socket"])),
+                .product(
+                    name: "Kernel Signal",
+                    package: "kernel",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Socket"])
+                ),
+                .product(name: "Terminal", package: "terminal", condition: .when(traits: ["Socket"])),
+            ],
+            path: "Tests/_Serve Test Process"
         ),
         .testTarget(
             name: "HTTP Server Socket Tests",
@@ -237,6 +224,7 @@ let package = Package(
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "Process", package: "process", condition: .when(traits: ["Socket"])),
             ]
         ),
     ],
