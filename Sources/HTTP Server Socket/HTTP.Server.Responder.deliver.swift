@@ -1,7 +1,6 @@
 #if Socket && !os(Windows)
     import Byte
     import Cardinal
-    import Ownership
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
@@ -13,9 +12,9 @@
         func stream(
             _ answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>,
             answering method: IETF.RFC.`9110`.Method,
-            reading messages: consuming Messages,
-            writing writer: consuming Socket.Writer
+            during arrival: Arrival
         ) async {
+            guard var writer = arrival.writer() else { return }
             var headers = answer.headers
             if headers[.cacheControl].isEmpty { headers.append(Self.unstored) }
             headers.remove(Self.buffering.name)
@@ -34,7 +33,7 @@
                 try IETF.RFC.`9112`.Response.Head.Coder<ArraySlice<Byte>, [Byte]>().serialize(head, into: &bytes)
             } catch {
                 await writer.close()
-                await messages.surrender().close()
+                await arrival.messages()?.surrender().close()
                 return
             }
             guard method != .head else {
@@ -42,39 +41,48 @@
                     try await writer.write(bytes.span)
                 } catch {}
                 await writer.close()
-                await messages.surrender().close()
+                await arrival.messages()?.surrender().close()
                 return
             }
             let (relay, feed) = AsyncStream<[Byte]>.makeStream()
+            let (written, room) = AsyncStream<Void>.makeStream()
             let chunks = answer.content
             let pump = Task {
                 if let chunks {
-                    for await chunk in chunks { feed.yield(chunk) }
+                    var written = written.makeAsyncIterator()
+                    for await chunk in chunks {
+                        feed.yield(chunk)
+                        guard await written.next() != nil else { break }
+                    }
                 }
                 feed.finish()
             }
-            let rest = Ownership.Latch(messages.surrender())
             let watcher = Task {
-                guard let rest = rest.take() else { return }
-                await Self.watch(rest, pump)
+                for await _ in arrival.end() {}
+                guard !Task.isCancelled, let messages = arrival.messages() else { return }
+                await Self.watch(messages.surrender(), pump)
             }
-            await Self.deliver(bytes, relay, pump, writing: &writer)
+            await Self.deliver(bytes, relay, room, pump, writing: &writer)
             await writer.close()
+            if let rest = arrival.unfinished() { await Self.linger(rest) }
             watcher.cancel()
             await watcher.value
+            await arrival.messages()?.surrender().close()
         }
 
         static func deliver(
             _ head: [Byte],
             _ relay: AsyncStream<[Byte]>,
+            _ room: AsyncStream<Void>.Continuation,
             _ pump: Task<Void, Never>,
             writing writer: inout Socket.Writer
         ) async {
             defer { pump.cancel() }
             do throws(Socket.Failure) {
                 try await writer.write(head.span)
-                for await chunk in relay where !chunk.isEmpty {
-                    try await writer.write(framed(chunk).span)
+                for await chunk in relay {
+                    if !chunk.isEmpty { try await writer.write(framed(chunk).span) }
+                    room.yield()
                 }
                 pump.cancel()
                 try await writer.write(last.span)

@@ -1,0 +1,175 @@
+#if Socket && !os(Windows)
+    import Byte
+    import Cardinal
+    import HTTP
+    import HTTP_Server
+    import IETF_RFC_9110
+    import IETF_RFC_9112
+    import Socket
+    import Stream
+    import Synchronization
+
+    extension HTTP.Server.Responder {
+        final class Arrival: Sendable {
+            // SAFETY: the answer, what it reads and the connection's task take the reader and the writer out and put them back in one step each; no call waits while it holds the lock.
+            let state: Mutex<State>
+
+            let limit: Int
+
+            let declared: Int?
+
+            init(_ line: consuming Line, _ head: IETF.RFC.`9112`.Request.Head, limit: Int) {
+                let expects =
+                    head.length.hasBody && head.line.version >= IETF.RFC.`9112`.Version.value
+                    && head.headers[.expect].contains { $0.text.lowercased() == "100-continue" }
+                self.limit = limit
+                self.declared = head.length.fixed.map { Int(clamping: $0) }
+                self.state = Mutex(State(messages: line.messages, writer: line.writer, expects: expects))
+            }
+        }
+    }
+
+    extension HTTP.Server.Responder.Arrival {
+        var body: HTTP.Server.Body {
+            HTTP.Server.Body(trailers: { self.trailers }, next: { () async throws(HTTP.Server.Body.Error) in try await self.next() })
+        }
+
+        var trailers: IETF.RFC.`9110`.Message.Trailers? {
+            state.withLock { if case .ended(let trailers) = $0.progress { trailers } else { nil } }
+        }
+
+        var isOver: Bool { state.withLock { $0.over } }
+
+        var isBroken: Bool {
+            state.withLock { if case .broken = $0.progress { true } else { false } }
+        }
+
+        func next() async throws(HTTP.Server.Body.Error) -> [Byte]? {
+            guard var messages = try take() else { return nil }
+            guard await invite() else {
+                await give(messages, .broken)
+                throw .broken
+            }
+            let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+            do throws(HTTP.Server.Responder.Messages.Failure) {
+                event = try await messages.next()
+            } catch {
+                let cancelled = Task.isCancelled
+                await give(messages, cancelled ? .arriving : .broken)
+                throw cancelled ? .cancelled : .broken
+            }
+            switch event {
+            case .body(let bytes):
+                let over = count(bytes.count)
+                await give(messages, .arriving)
+                if over { throw .tooLong(limit: limit) }
+                return bytes
+
+            case .end(let trailers):
+                await give(messages, .ended(trailers))
+                return nil
+
+            case .head, nil:
+                await give(messages, .broken)
+                throw .broken
+            }
+        }
+
+        func drain() async {
+            guard var messages = state.withLock({ $0.expects ? nil : $0.messages.take() }) else { return }
+            let trailers = await HTTP.Server.Responder.discard(&messages, upTo: .max)
+            await give(messages, trailers.map(Progress.ended) ?? .broken)
+        }
+
+        func writer() -> Socket.Writer? {
+            state.withLock { state in
+                state.sealed = state.sealed || state.expects
+                return state.writer.take()
+            }
+        }
+
+        func messages() -> HTTP.Server.Responder.Messages? {
+            state.withLock { state in
+                state.sealed = true
+                return state.messages.take()
+            }
+        }
+
+        func unfinished() -> HTTP.Server.Responder.Messages? {
+            trailers == nil ? messages() : nil
+        }
+
+        func isRestSmall(within bound: Int) -> Bool {
+            state.withLock { state in
+                !state.expects && (declared.map { $0 - state.count <= bound } ?? true)
+            }
+        }
+
+        func end() -> AsyncStream<Never> {
+            let (stream, continuation) = AsyncStream<Never>.makeStream()
+            state.withLock { state in
+                if case .arriving = state.progress { state.end = continuation } else { continuation.finish() }
+            }
+            return stream
+        }
+    }
+
+    extension HTTP.Server.Responder.Arrival {
+        private func take() throws(HTTP.Server.Body.Error) -> HTTP.Server.Responder.Messages? {
+            try state.withLock { state throws(HTTP.Server.Body.Error) in
+                if state.over { throw .tooLong(limit: limit) }
+                switch state.progress {
+                case .ended: return nil
+                case .broken: throw .broken
+                case .arriving: break
+                }
+                guard !state.sealed else { throw .closed }
+                if let declared, declared > limit {
+                    state.over = true
+                    throw .tooLong(limit: limit)
+                }
+                guard let messages = state.messages.take() else { throw .closed }
+                return messages
+            }
+        }
+
+        private func invite() async -> Bool {
+            guard state.withLock({ $0.expects }) else { return true }
+            let taken = state.withLock { state in
+                state.expects = false
+                return state.writer.take()
+            }
+            guard var writer = taken else { return false }
+            do throws(Socket.Failure) {
+                try await writer.write(Self.proceed.span)
+            } catch {
+                return false
+            }
+            var held: Socket.Writer? = consume writer
+            state.withLock { $0.writer = held.take() }
+            return true
+        }
+
+        private func count(_ more: Int) -> Bool {
+            state.withLock { state in
+                state.over = more > limit - state.count
+                state.count += more
+                return state.over
+            }
+        }
+
+        private func give(_ messages: consuming HTTP.Server.Responder.Messages, _ progress: Progress) async {
+            var held: HTTP.Server.Responder.Messages? = consume messages
+            let kept = state.withLock { state in
+                state.progress = progress
+                if case .arriving = progress {} else { state.end.take()?.finish() }
+                guard !state.sealed else { return false }
+                state.messages = held.take()
+                return true
+            }
+            if !kept, let left = held.take() { await left.surrender().close() }
+        }
+
+        static let proceed = [Byte](utf8: "HTTP/1.1 100 Continue\r\n\r\n")
+    }
+#endif

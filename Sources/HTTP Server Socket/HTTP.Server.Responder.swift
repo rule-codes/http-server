@@ -12,7 +12,7 @@
 
             public let deadline: Duration
 
-            public let answer: @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Answer
+            let form: Form
 
             public let log: @Sendable (Event) -> Void
 
@@ -25,7 +25,19 @@
                 self.limit = limit
                 self.deadline = deadline
                 self.log = log
-                self.answer = answer
+                self.form = .whole(answer)
+            }
+
+            public init(
+                limit: @escaping @Sendable (IETF.RFC.`9110`.MediaType?) -> Int,
+                deadline: Duration = HTTP.Server.Responder.deadline,
+                log: @escaping @Sendable (Event) -> Void = HTTP.Server.Responder.stderr,
+                arriving answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<Body>) async -> Answer
+            ) {
+                self.limit = limit
+                self.deadline = deadline
+                self.log = log
+                self.form = .arriving(answer)
             }
 
             public init(
