@@ -13,7 +13,7 @@ import WHATWG_HTML_Cross_Origin_Opener_Policy
 typealias Answer = IETF.RFC.`9110`.Message.Response<[Byte]>
 
 func field(_ answer: Answer, _ name: String) -> [String] {
-    answer.headers[IETF.RFC.`9110`.Field.Name(unchecked: name)].map(\.rawValue)
+    answer.headers[IETF.RFC.`9110`.Field.Name(unchecked: name)].map(\.text)
 }
 
 @Suite

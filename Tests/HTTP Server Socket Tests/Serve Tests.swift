@@ -291,7 +291,7 @@
                 limit: { _ in 8 },
                 log: events.log,
                 answer: { request in
-                    let host = request.headers[.host].first?.rawValue ?? ""
+                    let host = request.headers[.host].first?.text ?? ""
                     return plain("\(request.method.rawValue) \(host) \((request.content ?? []).count)")
                 }
             )
