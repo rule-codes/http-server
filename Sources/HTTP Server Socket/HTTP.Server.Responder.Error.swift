@@ -3,7 +3,7 @@
     public import HTTP_Server
 
     extension HTTP.Server.Responder {
-        public enum Error: Swift.Error, Sendable, Equatable {
+        public enum Error: Swift.Error, Swift.Hashable, Sendable {
             case unbound(host: String, port: Int, reason: String)
             case failed(String)
         }

@@ -3,7 +3,7 @@ public import IETF_RFC_6265
 public import IETF_RFC_9110
 
 extension HTTP.Server {
-    public struct Redaction: Sendable {
+    public struct Redaction: Swift.Hashable, Sendable {
         public let fields: HTTP.Exchange.Redaction
 
         public let query: [String]
