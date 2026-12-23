@@ -5,6 +5,8 @@
     import IETF_RFC_768
     import IO
     import IP_Address
+    import Kernel
+    import Kernel_Signal
     import Ownership
     import Socket
     import Socket_Event
@@ -12,8 +14,15 @@
 
     extension HTTP.Server.Responder {
         public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
+            let signals: Kernel.Signal.Stream
+            do throws(Kernel.Signal.Stream.Error) {
+                signals = try Kernel.Signal.Stream(Kernel.Signal.Termination.signals)
+            } catch {
+                throw .failed("\(error)")
+            }
+            defer { withExtendedLifetime(signals) {} }
             let ended = await withTaskGroup(of: Result<Void, HTTP.Server.Responder.Error>.self) { group in
-                group.addImmediateTask { await Self.signalled() }
+                group.addImmediateTask { .success(await Self.first(of: signals)) }
                 group.addTask {
                     do throws(HTTP.Server.Responder.Error) {
                         return .success(try await listen(host: host, port: port))
