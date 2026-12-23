@@ -1,9 +1,9 @@
 import Byte
+import CRC
 import HTTP_Server
 import IANA_Media_Types
 import IETF_RFC_1951
 import IETF_RFC_9110
-import ISO_21320
 import Testing
 
 @Suite
@@ -58,7 +58,7 @@ struct `Delivery Tests` {
         let trailer = sent.suffix(8).enumerated().reduce(into: [UInt32](repeating: 0, count: 2)) { words, byte in
             words[byte.offset / 4] |= UInt32(byte.element) << UInt32(8 * (byte.offset % 4))
         }
-        #expect(trailer == [ISO.`21320`.CRC.`32`.checksum(original), UInt32(original.count)])
+        #expect(trailer == [CRC<UInt32>.checksum(original, .v42), UInt32(original.count)])
     }
 
     @Test(arguments: [nil, "identity", "gzip;q=0", "br"])

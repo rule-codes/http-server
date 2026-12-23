@@ -33,7 +33,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-9111", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1035", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1951", branch: "main"),
-        .package(url: "https://github.com/rule-codes/iso-21320", branch: "main"),
+        .package(url: "https://github.com/rule-codes/crc", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-3986", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-6265", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4007", branch: "main"),
@@ -77,7 +77,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Byte", package: "byte"),
                 .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
-                .product(name: "ISO 21320", package: "iso-21320"),
+                .product(name: "CRC", package: "crc"),
             ]
         ),
         .target(
@@ -164,7 +164,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "IETF RFC 1951", package: "ietf-rfc-1951"),
-                .product(name: "ISO 21320", package: "iso-21320"),
+                .product(name: "CRC", package: "crc"),
                 .target(name: "HTTP Server"),
                 .target(name: "HTTP Server Crawl"),
                 .product(name: "Async Promise", package: "async"),

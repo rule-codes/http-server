@@ -1,6 +1,6 @@
 import Byte
+import CRC
 import IETF_RFC_1951
-import ISO_21320
 
 package enum Gzip {}
 
@@ -10,7 +10,7 @@ extension Gzip {
         let input = [Byte](bitPatterns: bytes)
         var output: [UInt8] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255]
         output += IETF.RFC.`1951`.compress(input, level: .best).map(\.bitPattern)
-        for value in [ISO.`21320`.CRC.`32`.checksum(input), UInt32(truncatingIfNeeded: bytes.count)] {
+        for value in [CRC<UInt32>.checksum(input, .v42), UInt32(truncatingIfNeeded: bytes.count)] {
             output += stride(from: 0, to: 32, by: 8).map { UInt8(truncatingIfNeeded: value >> UInt32($0)) }
         }
         return output
