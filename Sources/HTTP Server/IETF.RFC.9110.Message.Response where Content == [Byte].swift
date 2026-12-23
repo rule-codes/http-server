@@ -1,6 +1,6 @@
 public import Byte
 public import HTTP
-import HTTP_Server_Gzip
+import IETF_RFC_1952
 public import IETF_RFC_9110
 public import IETF_RFC_9111
 
@@ -42,7 +42,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         let sent: [Byte]
         if control.noStore {
             unchanged = false
-            sent = gzipped ? [Byte](bitPatterns: Gzip.compressed(body.map(\.bitPattern))) : body
+            sent = gzipped ? IETF.RFC.`1952`.compress(body, level: .best) : body
         } else {
             let given = tag(body)
             let tag = gzipped ? IETF.RFC.`9110`.Representation.Validator.EntityTag(value: given.value + "-gzip", isWeak: given.isWeak) : given

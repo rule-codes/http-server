@@ -1,6 +1,6 @@
 import Byte
 public import HTTP
-import HTTP_Server_Gzip
+import IETF_RFC_1952
 import IETF_RFC_9110
 import IETF_RFC_9111
 import IETF_RFC_9923
@@ -33,7 +33,7 @@ extension HTTP.Server.Delivery {
 
     static func gzipped(_ body: [Byte], tag: String) -> [Byte] {
         if let kept = kept.withLock({ $0[tag] }) { return kept }
-        let compressed = [Byte](bitPatterns: Gzip.compressed(body.map(\.bitPattern)))
+        let compressed = IETF.RFC.`1952`.compress(body, level: .best)
         kept.withLock { kept in
             if kept.count >= capacity { kept.removeAll(keepingCapacity: true) }
             kept[tag] = compressed

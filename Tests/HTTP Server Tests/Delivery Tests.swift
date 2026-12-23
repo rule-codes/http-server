@@ -1,8 +1,7 @@
 import Byte
-import CRC
 import HTTP_Server
 import IANA_Media_Types
-import IETF_RFC_1951
+import IETF_RFC_1952
 import IETF_RFC_9110
 import Testing
 
@@ -50,15 +49,9 @@ struct `Delivery Tests` {
     @Test
     func `a gzipped page is one RFC 1952 member that inflates back to the page`() throws {
         let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: "gzip"), tag: Self.tag)
-        let sent = try #require(delivered.content).map(\.bitPattern)
-        let original = try #require(page.content)
-        #expect(sent.prefix(3) == [0x1f, 0x8b, 8])
-        let inflated = try IETF.RFC.`1951`.decompress([Byte](bitPatterns: sent[10..<(sent.count - 8)]))
-        #expect(inflated == original)
-        let trailer = sent.suffix(8).enumerated().reduce(into: [UInt32](repeating: 0, count: 2)) { words, byte in
-            words[byte.offset / 4] |= UInt32(byte.element) << UInt32(8 * (byte.offset % 4))
-        }
-        #expect(trailer == [CRC<UInt32>.checksum(original, .v42), UInt32(original.count)])
+        let sent = try #require(delivered.content)
+        let members = try IETF.RFC.`1952`.members(sent)
+        #expect(members.map(\.content) == [try #require(page.content)])
     }
 
     @Test(arguments: [nil, "identity", "gzip;q=0", "br"])
