@@ -68,7 +68,7 @@ extension HTTP.Server.Crawl.Page {
             .compactMap { $0["href"] }.map { HTTP.Server.Crawl.path($0, origin: origin) }
     }
 
-    public var headings: Int { tags.filter { $0.name == "h1" }.count }
+    public var headings: Int { tags.count { $0.name == "h1" } }
 
     public var links: [(path: IETF.RFC.`9110`.Target, rel: String?)] {
         tags.filter { $0.name == "a" }.compactMap { tag in tag["href"].map { (HTTP.Server.Crawl.path($0, origin: origin), tag["rel"]) } }
