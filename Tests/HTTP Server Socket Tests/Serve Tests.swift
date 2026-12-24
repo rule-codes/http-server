@@ -141,6 +141,18 @@
         }
 
         @Test
+        func `an address of an unknown version is an unsupported mechanism`() async throws {
+            let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: { _ in }, answer: { _ in plain("never") })
+            let host = try IETF.RFC.`3986`.URI.Host("[v1.fe80::a+en1]")
+            do throws(HTTP.Server.Responder.Error) {
+                try await responder.serve(host: host, port: .init(0))
+                Issue.record("a server listened on an address of an unknown version")
+            } catch {
+                #expect(error == .unsupportedAddressMechanism(versionFlag: "1"))
+            }
+        }
+
+        @Test
         func `a port another server holds is refused as unbound`() async throws {
             let events = Events()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in plain("first") })

@@ -6,6 +6,7 @@
         public enum Error: Swift.Error, Swift.Hashable, Sendable {
             case unbound(host: String, port: Int, reason: String)
             case failed(String)
+            case unsupportedAddressMechanism(versionFlag: String)
         }
     }
 
@@ -27,6 +28,9 @@
 
             case .failed(let reason):
                 return reason
+
+            case .unsupportedAddressMechanism(let versionFlag):
+                return "address mechanism not supported: version \(versionFlag)"
             }
         }
     }

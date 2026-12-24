@@ -41,6 +41,9 @@
         }
 
         private func listen(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) {
+            if case .ipvFuture(let literal) = host {
+                throw .unsupportedAddressMechanism(versionFlag: literal.versionFlag)
+            }
             guard let address = Self.address(host: host, port: port) else {
                 throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(HTTP.Server.name(of: host)) is not an IP address")
             }
