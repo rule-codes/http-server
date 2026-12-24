@@ -7,7 +7,7 @@ import IETF_RFC_7034
 import IETF_RFC_9110
 import IETF_RFC_9111
 import Testing
-import W3C_CSP3
+import W3C_CSP
 import WHATWG_HTML_Cross_Origin_Opener_Policy
 
 typealias Answer = IETF.RFC.`9110`.Message.Response<[Byte]>
@@ -18,9 +18,9 @@ func field(_ answer: Answer, _ name: String) -> [String] {
 
 @Suite
 struct `Site Tests` {
-    static let policy = W3C.CSP3.Policy(
-        W3C.CSP3.Directive(.defaultSrc, sources: [.self]),
-        W3C.CSP3.Directive(.objectSrc, sources: [.none])
+    static let policy = W3C.CSP.Policy(
+        W3C.CSP.Directive(.defaultSrc, sources: [.self]),
+        W3C.CSP.Directive(.objectSrc, sources: [.none])
     )
 
     @Test
