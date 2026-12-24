@@ -1,4 +1,5 @@
 public import Byte
+import Cardinal
 public import HTTP
 import IETF_RFC_1952
 public import IETF_RFC_9110
@@ -22,7 +23,8 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
                     accepting: IETF.RFC.`9110`.Negotiation.EncodingPreference.parse($0.description)
                 ) == .gzip
             } ?? false
-        let gzipped = textual && body.count >= HTTP.Server.Delivery.smallest && accepted
+        let selection = HTTP.Server.Delivery.selection(of: request, from: response.status, length: body.count)
+        let gzipped = selection == nil && textual && body.count >= HTTP.Server.Delivery.smallest && accepted
 
         var headers = response.headers
         let named = headers[.vary].flatMap { $0.description.split(separator: ",").map { String($0).filter { $0 != " " } } }
@@ -38,10 +40,10 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         }
         headers.remove(.cacheControl)
         var control = written ?? IETF.RFC.`9111`.Cache.Control()
-        let outcome: IETF.RFC.`9110`.Precondition.Outcome
-        let sent: [Byte]
+        var outcome: IETF.RFC.`9110`.Precondition.Outcome
+        var sent: [Byte]
         if control.noStore {
-            outcome = .proceed
+            outcome = request.headers[.ifRange].isEmpty ? .proceed : .ignoringRange
             sent = gzipped ? IETF.RFC.`1952`.compress(body, level: .best) : body
         } else {
             let given = tag(body)
@@ -60,6 +62,19 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
             }
             sent = outcome == .notModified || outcome == .failed ? [] : gzipped ? HTTP.Server.Delivery.gzipped(body, tag: tag.headerValue) : body
         }
+        var partial: IETF.RFC.`9110`.Status?
+        if outcome == .proceed, let selection {
+            headers.append(IETF.RFC.`9110`.Field(name: .contentRange, value: IETF.RFC.`9110`.Field.Value(contentRange: selection)))
+            if let positions = selection.positions {
+                sent = [Byte](body[Int(clamping: positions.lowerBound)...Int(clamping: positions.upperBound)])
+                partial = .partialContent
+            } else {
+                sent = []
+                partial = .rangeNotSatisfiable
+                control = IETF.RFC.`9111`.Cache.Control()
+                control.noStore = true
+            }
+        }
         var serialized: [Byte] = []
         IETF.RFC.`9111`.Cache.Control.coder.serialize(control, into: &serialized)
         headers.append(IETF.RFC.`9110`.Field(name: .cacheControl, value: IETF.RFC.`9110`.Field.Value(unchecked: String(decoding: serialized.lazy.map(\.bitPattern), as: UTF8.self))))
@@ -68,7 +83,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         }
         let status: IETF.RFC.`9110`.Status =
             switch outcome {
-            case .proceed, .ignoringRange: response.status
+            case .proceed, .ignoringRange: partial ?? response.status
             case .notModified: .notModified
             case .failed: .preconditionFailed
             }

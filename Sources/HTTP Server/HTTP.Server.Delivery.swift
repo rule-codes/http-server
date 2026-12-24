@@ -1,4 +1,5 @@
 import Byte
+import Cardinal
 public import HTTP
 import IETF_RFC_1952
 import IETF_RFC_9110
@@ -39,5 +40,20 @@ extension HTTP.Server.Delivery {
             kept[tag] = compressed
         }
         return compressed
+    }
+}
+
+extension HTTP.Server.Delivery {
+    static func selection<Asked>(
+        of request: IETF.RFC.`9110`.Message.Request<Asked>,
+        from status: IETF.RFC.`9110`.Status,
+        length: Int
+    ) -> IETF.RFC.`9110`.Range.Content? {
+        guard status == .ok, let field = request.headers[.range].first, let range = IETF.RFC.`9110`.Range(field) else { return nil }
+        switch range.answer(method: request.method, length: Cardinal(UInt(length)), policy: .init()) {
+        case .ignore: return nil
+        case .partial(let parts): return parts.count == 1 ? parts.first : nil
+        case .unsatisfiable(let content): return content
+        }
     }
 }

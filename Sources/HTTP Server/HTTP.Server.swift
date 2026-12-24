@@ -14,18 +14,24 @@ extension HTTP {
 
 extension HTTP.Server {
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
+        appended(forwarded, in: headers)
+    }
+
+    static func appended(_ name: IETF.RFC.`9110`.Field.Name, in headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         var last: Substring?
-        for field in headers where field.name == forwarded {
+        for field in headers where field.name == name {
             var text = Substring(field.value.text)
             while text.last == "," { text = text.dropLast() }
             if !text.isEmpty { last = text.lastIndex(of: ",").map { text[text.index(after: $0)...] } ?? text }
         }
         guard let last else { return nil }
-        let client = String(last.filter { $0 != " " && $0 != "\t" })
-        return client.isEmpty ? nil : client
+        let value = String(last.filter { $0 != " " && $0 != "\t" })
+        return value.isEmpty ? nil : value
     }
 
     static let forwarded = IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-For")
+
+    static let scheme = IETF.RFC.`9110`.Field.Name(unchecked: "X-Forwarded-Proto")
 
     package static func name(of host: IETF.RFC.`3986`.URI.Host) -> String {
         switch host {

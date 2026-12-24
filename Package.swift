@@ -16,9 +16,11 @@ let package = Package(
         .library(name: "HTTP Server Command", targets: ["HTTP Server Command"]),
         .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
         .library(name: "HTTP Server Crawl", targets: ["HTTP Server Crawl"]),
+        .library(name: "HTTP Server Folder", targets: ["HTTP Server Folder"]),
     ],
     traits: [
         .trait(name: "Command", description: "The options of a command that serves: the address and port it listens on, and the words for a port that is taken"),
+        .trait(name: "Folder", description: "The assets of a site, read from a folder of files with the content type each file's extension names"),
         .trait(name: "Socket", description: "A responder that serves HTTP/1.1 over socket, stream and RFC 9112, built from the same function"),
     ],
     dependencies: [
@@ -26,6 +28,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
+        .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
         .package(url: "https://github.com/rule-codes/http", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
@@ -77,6 +80,7 @@ let package = Package(
                 .product(name: "IETF RFC 1952", package: "ietf-rfc-1952"),
                 .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
@@ -142,6 +146,18 @@ let package = Package(
             ]
         ),
         .target(
+            name: "HTTP Server Folder",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Folder"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Folder"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Folder"])),
+                .product(name: "IANA Media Types", package: "iana-media-types", condition: .when(traits: ["Folder"])),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Folder"])),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Folder"])),
+            ]
+        ),
+        .target(
             name: "HTTP Server Crawl",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal"),
@@ -162,6 +178,7 @@ let package = Package(
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
+                .product(name: "IETF RFC 9111", package: "ietf-rfc-9111"),
                 .product(name: "IANA Media Types", package: "iana-media-types"),
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP", package: "w3c-csp"),
@@ -219,6 +236,9 @@ let package = Package(
                 .product(name: "Socket", package: "socket", condition: .when(traits: ["Socket"])),
                 .product(name: "Stream", package: "stream", condition: .when(traits: ["Socket"])),
                 .product(name: "Stream Test Support", package: "stream", condition: .when(traits: ["Socket"])),
+                .target(name: "HTTP Server Folder", condition: .when(traits: ["Folder"])),
+                .product(name: "File System", package: "file-system", condition: .when(traits: ["Folder"])),
+                .product(name: "File System Test Support", package: "file-system", condition: .when(traits: ["Folder"])),
             ]
         ),
     ],

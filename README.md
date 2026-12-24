@@ -13,6 +13,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `.product(name: "HTTP Server Command", package: "http-server")`, which needs `traits: ["Command"]` on the `.package` line
 - `.product(name: "HTTP Server Socket", package: "http-server")`, which needs `traits: ["Socket"]` on the `.package` line
 - `.product(name: "HTTP Server Crawl", package: "http-server")`
+- `.product(name: "HTTP Server Folder", package: "http-server")`, which needs `traits: ["Folder"]` on the `.package` line
 
 ## Products
 
@@ -20,10 +21,12 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `HTTP Server Command` (library)
 - `HTTP Server Socket` (library)
 - `HTTP Server Crawl` (library)
+- `HTTP Server Folder` (library)
 
 ## Traits
 
 - `Command`
+- `Folder`
 - `Socket`
 
 ## Platforms
