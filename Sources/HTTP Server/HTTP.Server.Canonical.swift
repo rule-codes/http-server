@@ -10,7 +10,7 @@ extension HTTP.Server {
         public let moved: Set<String>
 
         public init?(origin: IETF.RFC.`3986`.URI, aliases: [String] = []) {
-            guard let domain = origin.host?.registeredNameValue?.lowercased() else { return nil }
+            guard let domain = origin.host?.registeredNameValue?.lowercased(), !domain.isEmpty else { return nil }
             var base = origin.description
             while base.hasSuffix("/") { base.removeLast() }
             self.base = base
