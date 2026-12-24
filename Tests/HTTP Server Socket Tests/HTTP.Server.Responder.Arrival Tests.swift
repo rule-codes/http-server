@@ -34,9 +34,12 @@
 
         static func offer(_ descriptor: Int32, _ bytes: UnsafeRawBufferPointer) -> Int {
             #if canImport(Darwin)
-                unsafe Darwin.send(descriptor, bytes.baseAddress, bytes.count, Int32(MSG_DONTWAIT))
+                let flags = fcntl(descriptor, F_GETFL)
+                _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK)
+                defer { _ = fcntl(descriptor, F_SETFL, flags) }
+                return unsafe Darwin.send(descriptor, bytes.baseAddress, bytes.count, 0)
             #else
-                unsafe Glibc.send(descriptor, bytes.baseAddress, bytes.count, Int32(MSG_DONTWAIT | MSG_NOSIGNAL))
+                return unsafe Glibc.send(descriptor, bytes.baseAddress, bytes.count, Int32(MSG_DONTWAIT | MSG_NOSIGNAL))
             #endif
         }
     }

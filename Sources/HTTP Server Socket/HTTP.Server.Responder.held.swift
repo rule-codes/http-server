@@ -188,7 +188,7 @@
             keeping: Bool = false,
             to writer: inout Socket.Writer
         ) async -> Bool {
-            var response = IETF.RFC.`9112`.Message.Response(answer)
+            var response = answer
             let status = response.status.code
             let bodiless = response.status.isInformational || status == 204 || status == 304
             if !bodiless, response.headers[.contentLength].isEmpty, response.headers[.transferEncoding].isEmpty {
@@ -205,10 +205,25 @@
                 response.headers.append(keepAlive)
             }
             var bytes: [Byte] = []
+            var framing = false
             do throws(IETF.RFC.`9112`.Response.Head.Error) {
-                try response.serialize(answering: method, into: &bytes)
+                let head = try IETF.RFC.`9112`.Response.Head(response, answering: method)
+                try IETF.RFC.`9112`.Response.Head.Coder<ArraySlice<Byte>, [Byte]>().serialize(head, into: &bytes)
+                switch head.length {
+                case .none: break
+                case .chunked: framing = true
+                case .length, .untilClose, .tunnel: bytes.append(contentsOf: response.content ?? [])
+                }
             } catch {
                 return false
+            }
+            if framing {
+                do throws(IETF.RFC.`9112`.Transfer.Coding.Chunked.Error) {
+                    let result = IETF.RFC.`9112`.Transfer.Coding.Chunked.Result(data: response.content ?? [], extensions: [], trailers: Array(response.trailers))
+                    try IETF.RFC.`9112`.Transfer.Coding.Chunked.Coder<ArraySlice<Byte>, [Byte]>().serialize(result, into: &bytes)
+                } catch {
+                    return false
+                }
             }
             do throws(Socket.Failure) {
                 try await writer.write(bytes.span)
