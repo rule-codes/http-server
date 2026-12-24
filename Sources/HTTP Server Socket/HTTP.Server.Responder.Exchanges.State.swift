@@ -10,6 +10,8 @@
             var next = 0
             var phases: [Int: Phase] = [:]
             var tasks: [Int: Task<Void, Never>] = [:]
+            var stops: [Int: AsyncStream<Never>.Continuation] = [:]
+            var expired = false
         }
     }
 #endif

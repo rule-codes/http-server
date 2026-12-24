@@ -8,6 +8,7 @@
             case idle
             case busy
             case streaming
+            case switched
         }
     }
 #endif

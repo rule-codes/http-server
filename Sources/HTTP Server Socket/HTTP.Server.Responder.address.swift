@@ -74,7 +74,7 @@
                 }
             }
             await listener.close()
-            await exchanges.stop()
+            await exchanges.stop(within: deadline)
             log(.stopped)
         }
 

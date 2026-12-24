@@ -215,6 +215,9 @@ let package = Package(
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Socket"])),
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Socket"])),
+                .product(name: "Socket", package: "socket", condition: .when(traits: ["Socket"])),
+                .product(name: "Stream", package: "stream", condition: .when(traits: ["Socket"])),
             ]
         ),
     ],

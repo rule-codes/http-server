@@ -44,7 +44,23 @@
             let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
             let arrival = Arrival(line, head, limit: limit(type))
             if !head.length.hasBody { await arrival.drain() }
-            var answered = await answer(head, arrival)
+            let reply = await answer(head, arrival)
+            var answered: HTTP.Server.Answer?
+            switch reply {
+            case .answer(let answer):
+                answered = answer
+
+            case .switching(let change):
+                if change.kind.refusal(method: method, headers: Self.headers(of: head)) != nil {
+                    answered = .whole(IETF.RFC.`9110`.Message.Response(status: .internalServerError, headers: [Self.unstored]))
+                } else if await isRead(arrival) {
+                    await hand(change, during: arrival, id, exchanges, method: method.description, path: path, since: started)
+                    return nil
+                }
+
+            case nil:
+                break
+            }
             if arrival.isOver { answered = .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge)) }
             if arrival.isBroken { answered = nil }
             if case .streamed(let streamed) = answered {
@@ -83,28 +99,42 @@
             return nil
         }
 
-        private func answer(_ head: IETF.RFC.`9112`.Request.Head, _ arrival: Arrival) async -> HTTP.Server.Answer? {
+        private func answer(_ head: IETF.RFC.`9112`.Request.Head, _ arrival: Arrival) async -> Reply? {
             switch form {
             case .whole(let answer):
-                var content: [Byte] = []
-                do throws(HTTP.Server.Body.Error) {
-                    while let piece = try await arrival.next() { content.append(contentsOf: piece) }
-                } catch {
-                    if arrival.isOver { await arrival.drain() }
-                    return nil
-                }
+                guard let content = await content(of: arrival) else { return nil }
+                let request = Self.request(head, content.isEmpty ? nil : content)
+                return await timed { .answer(await answer(request)) }
+
+            case .wholeSwitching(let answer):
+                guard let content = await content(of: arrival) else { return nil }
                 let request = Self.request(head, content.isEmpty ? nil : content)
                 return await timed { await answer(request) }
 
             case .arriving(let answer):
                 let request = Self.request(head, head.length.hasBody ? arrival.body : nil)
+                return await timed { .answer(await answer(request)) }
+
+            case .arrivingSwitching(let answer):
+                let request = Self.request(head, head.length.hasBody ? arrival.body : nil)
                 return await timed { await answer(request) }
             }
         }
 
-        private func timed(_ answer: nonisolated(nonsending) () async -> HTTP.Server.Answer) async -> HTTP.Server.Answer? {
+        private func content(of arrival: Arrival) async -> [Byte]? {
+            var content: [Byte] = []
+            do throws(HTTP.Server.Body.Error) {
+                while let piece = try await arrival.next() { content.append(contentsOf: piece) }
+            } catch {
+                if arrival.isOver { await arrival.drain() }
+                return nil
+            }
+            return content
+        }
+
+        private func timed(_ answer: nonisolated(nonsending) () async -> Reply) async -> Reply? {
             do {
-                return try await ContinuousClock().within(deadline) { () async throws(CancellationError) -> HTTP.Server.Answer in
+                return try await ContinuousClock().within(deadline) { () async throws(CancellationError) -> Reply in
                     let answered = await answer()
                     if Task.isCancelled { throw CancellationError() }
                     return answered
@@ -120,9 +150,15 @@
             IETF.RFC.`9110`.Message.Request(
                 method: head.line.method,
                 target: head.line.target.semantic,
-                headers: head.headers,
+                headers: headers(of: head),
                 content: content
             )
+        }
+
+        static func headers(of head: IETF.RFC.`9112`.Request.Head) -> IETF.RFC.`9110`.Message.Headers {
+            var headers = head.headers
+            if head.line.version < IETF.RFC.`9112`.Version.value { headers.remove(.upgrade) }
+            return headers
         }
 
         static func persistence(
@@ -132,9 +168,7 @@
             guard head.line.version < IETF.RFC.`9112`.Version.value else {
                 return (connection.closesAfterMessage || !connection.isReusable, false)
             }
-            let tokens = head.headers[.connection].flatMap {
-                $0.text.lowercased().split(separator: ",").map { Swift.String($0.drop { $0 == " " || $0 == "\t" }.reversed().drop { $0 == " " || $0 == "\t" }.reversed()) }
-            }
+            let tokens = tokens(head.headers[.connection])
             let keeping = tokens.contains("keep-alive") && !tokens.contains("close")
             return (!keeping, keeping)
         }

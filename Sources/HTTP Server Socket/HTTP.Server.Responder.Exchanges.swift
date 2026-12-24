@@ -50,21 +50,53 @@
             }
         }
 
-        func stop() async {
+        func switched(_ id: Int) -> AsyncStream<Never> {
+            let (stop, continuation) = AsyncStream<Never>.makeStream()
+            state.withLock { state in
+                state.phases[id] = .switched
+                if state.stopping { continuation.finish() } else { state.stops[id] = continuation }
+                if state.expired { state.tasks[id]?.cancel() }
+            }
+            return stop
+        }
+
+        func stop(within grace: Duration) async {
             let tasks = state.withLock { state in
                 state.stopping = true
-                for (id, phase) in state.phases where phase != .busy {
+                for (id, phase) in state.phases where phase == .idle || phase == .streaming {
                     state.tasks[id]?.cancel()
                 }
+                for stop in state.stops.values { stop.finish() }
+                state.stops = [:]
                 return Array(state.tasks.values)
             }
+            let late = Task {
+                do {
+                    try await ContinuousClock().sleep(for: grace)
+                } catch {
+                    return
+                }
+                expire()
+            }
             for task in tasks { await task.value }
+            late.cancel()
+            await late.value
+        }
+
+        private func expire() {
+            state.withLock { state in
+                state.expired = true
+                for (id, phase) in state.phases where phase == .switched {
+                    state.tasks[id]?.cancel()
+                }
+            }
         }
 
         private func end(_ id: Int) {
             state.withLock { state in
                 state.phases[id] = nil
                 state.tasks[id] = nil
+                state.stops[id] = nil
             }
         }
     }
