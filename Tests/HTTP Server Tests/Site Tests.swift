@@ -185,4 +185,9 @@ struct `Site Tests` {
         )
         #expect(field(try #require(canonical.answer(request)), "Location") == ["https://rule.law/"])
     }
+
+    @Test
+    func `an origin with an empty host has no canonical host`() throws {
+        #expect(HTTP.Server.Canonical(origin: try IETF.RFC.`3986`.URI("file:///x")) == nil)
+    }
 }
