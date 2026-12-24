@@ -51,7 +51,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/terminal", branch: "main"),
         .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
-        .package(url: "https://github.com/rule-codes/process", branch: "main"),
+        .package(url: "https://github.com/rule-codes/thread", branch: "main", traits: ["Event"]),
+        .package(url: "https://github.com/rule-codes/process", branch: "main", traits: ["IO"]),
         .package(url: "https://github.com/rule-codes/ownership", branch: "main"),
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
         .package(url: "https://github.com/rule-codes/io", branch: "main"),
@@ -207,6 +208,7 @@ let package = Package(
         .testTarget(
             name: "HTTP Server Socket Tests",
             dependencies: [
+                .product(name: "Thread Event Stream", package: "thread", condition: .when(traits: ["Socket"])),
                 .target(name: "HTTP Server"),
                 .target(name: "HTTP Server Socket"),
                 .product(name: "Async Promise", package: "async"),
@@ -218,6 +220,7 @@ let package = Package(
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Socket"])),
                 .product(name: "Socket", package: "socket", condition: .when(traits: ["Socket"])),
                 .product(name: "Stream", package: "stream", condition: .when(traits: ["Socket"])),
+                .product(name: "Stream Test Support", package: "stream", condition: .when(traits: ["Socket"])),
             ]
         ),
     ],

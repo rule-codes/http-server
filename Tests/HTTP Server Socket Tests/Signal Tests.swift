@@ -4,7 +4,11 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
+    import Byte
     import Process
+    import Stream
+    import Stream_Test_Support
+    import Thread_Event_Stream
     import Testing
 
     @Suite struct `Signal Tests` {
@@ -12,24 +16,27 @@
         func `a server that gets SIGTERM or SIGINT answers the open exchange and exits with 0`(
             _ signal: ISO.`9945`.Kernel.Signal.Number
         ) async throws {
-            let child = try Process.Spawn.reading(
-                Process.Spawn.Configuration(executable: try #require(Self.helper), stdout: .pipe)
-            )
-            var said = ""
-            try Self.read(child, into: &said, until: "\n")
-            let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
-            let socket = try #require(Client(port: port))
-            socket.send("GET /open HTTP/1.1\r\nHost: localhost\r\n\r\n")
-            try Self.read(child, into: &said, until: "open\n")
-            try Kernel.Process.Kill.kill(child.id, signal)
-            let answer = await socket.read(until: "whole answer")
-            #expect(answer.hasPrefix("HTTP/1.1 200"))
-            #expect(answer.hasSuffix("whole answer"))
-            #expect(await socket.ended(within: .seconds(5)))
-            socket.close()
-            try Self.read(child, into: &said, until: "stopped\n")
-            #expect(said == "port \(port)\nopen\nstopped\n")
-            #expect(try child.wait() == .exited(code: 0))
+            let configuration = Process.Spawn.Configuration(executable: try #require(Self.helper), stdout: .pipe)
+            let finished = try await Process.Spawn.running(configuration) { child throws in
+                var output = child.output.take()!
+                var said = ""
+                try await Self.read(&output, into: &said, until: "\n")
+                let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
+                let socket = try #require(Client(port: port))
+                socket.send("GET /open HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                try await Self.read(&output, into: &said, until: "open\n")
+                try child.control.signal(signal)
+                let answer = await socket.read(until: "whole answer")
+                #expect(answer.hasPrefix("HTTP/1.1 200"))
+                #expect(answer.hasSuffix("whole answer"))
+                #expect(await socket.ended(within: .seconds(5)))
+                socket.close()
+                try await Self.read(&output, into: &said, until: "stopped\n")
+                #expect(said == "port \(port)\nopen\nstopped\n")
+                try await child.exited()
+                await output.close()
+            }
+            #expect(finished.status == .exited(code: 0))
         }
     }
 
@@ -52,11 +59,11 @@
             return nil
         }
 
-        static func read(_ child: Process.Reader, into said: inout String, until marker: String) throws(Process.Error) {
+        static func read(_ output: inout Kernel.Descriptor.Reader, into said: inout String, until marker: String) async throws {
             while !said.hasSuffix(marker) {
-                let bytes = try child.read(upTo: 4096)
-                guard !bytes.isEmpty else { return }
-                said += String(decoding: bytes, as: UTF8.self)
+                let next = try await Stream.Laws.read(once: &output, maximum: 4096)
+                said += String(decoding: next.bytes.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+                guard !next.ended else { return }
             }
         }
     }
