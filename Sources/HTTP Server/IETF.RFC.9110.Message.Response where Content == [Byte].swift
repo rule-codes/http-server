@@ -38,10 +38,10 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         }
         headers.remove(.cacheControl)
         var control = written ?? IETF.RFC.`9111`.Cache.Control()
-        let unchanged: Bool
+        let outcome: IETF.RFC.`9110`.Precondition.Outcome
         let sent: [Byte]
         if control.noStore {
-            unchanged = false
+            outcome = .proceed
             sent = gzipped ? IETF.RFC.`1952`.compress(body, level: .best) : body
         } else {
             let given = tag(body)
@@ -50,12 +50,15 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
                 control.noCache = true
             }
             headers.append(IETF.RFC.`9110`.Field(name: .etag, value: IETF.RFC.`9110`.Field.Value(unchecked: tag.headerValue)))
-            let held =
-                request.headers[.ifNoneMatch].first
-                .flatMap { IETF.RFC.`9110`.Precondition.parseIfNoneMatch($0.description) }
-                .map { !$0.evaluate(currentETag: tag, lastModified: nil) } ?? false
-            unchanged = response.status == .ok && held
-            sent = unchanged ? [] : gzipped ? HTTP.Server.Delivery.gzipped(body, tag: tag.headerValue) : body
+            var asked = request
+            if request.method != .get, request.method != .head {
+                asked.headers.remove(.ifMatch)
+            }
+            outcome = response.status == .ok ? IETF.RFC.`9110`.Precondition.evaluate(asked, against: .init(entityTag: tag)) : .proceed
+            if outcome == .failed {
+                headers.remove(.contentEncoding)
+            }
+            sent = outcome == .notModified || outcome == .failed ? [] : gzipped ? HTTP.Server.Delivery.gzipped(body, tag: tag.headerValue) : body
         }
         var serialized: [Byte] = []
         IETF.RFC.`9111`.Cache.Control.coder.serialize(control, into: &serialized)
@@ -63,9 +66,15 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         if !varied.isEmpty {
             headers.append(IETF.RFC.`9110`.Field(name: .vary, value: IETF.RFC.`9110`.Field.Value(unchecked: IETF.RFC.`9110`.Negotiation.Vary(fieldNames: varied).headerValue)))
         }
+        let status: IETF.RFC.`9110`.Status =
+            switch outcome {
+            case .proceed, .ignoringRange: response.status
+            case .notModified: .notModified
+            case .failed: .preconditionFailed
+            }
         self.init(
-            status: unchanged ? .notModified : response.status,
-            reason: unchanged ? nil : response.reason,
+            status: status,
+            reason: status == response.status ? response.reason : nil,
             headers: headers,
             content: sent,
             trailers: response.trailers

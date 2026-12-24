@@ -20,7 +20,12 @@ struct `Delivery Tests` {
         .strong("length-\(body.count)")
     }
 
-    func request(encodings: String? = nil, holding: String? = nil) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
+    func request(
+        _ method: IETF.RFC.`9110`.Method = .get,
+        encodings: String? = nil,
+        holding: String? = nil,
+        matching: String? = nil
+    ) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
         var headers = IETF.RFC.`9110`.Message.Headers()
         if let encodings {
             headers.append(IETF.RFC.`9110`.Field(name: .acceptEncoding, value: IETF.RFC.`9110`.Field.Value(unchecked: encodings)))
@@ -28,7 +33,10 @@ struct `Delivery Tests` {
         if let holding {
             headers.append(IETF.RFC.`9110`.Field(name: .ifNoneMatch, value: IETF.RFC.`9110`.Field.Value(unchecked: holding)))
         }
-        return IETF.RFC.`9110`.Message.Request(method: .get, target: IETF.RFC.`9110`.Target(unchecked: "/style.css"), headers: headers)
+        if let matching {
+            headers.append(IETF.RFC.`9110`.Field(name: .ifMatch, value: IETF.RFC.`9110`.Field.Value(unchecked: matching)))
+        }
+        return IETF.RFC.`9110`.Message.Request(method: method, target: IETF.RFC.`9110`.Target(unchecked: "/style.css"), headers: headers)
     }
 
     @Test
@@ -68,6 +76,27 @@ struct `Delivery Tests` {
         #expect(again.status == .notModified && (again.content ?? []).isEmpty)
         let plain = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(holding: tag), tag: Self.tag)
         #expect(plain.status == .ok && plain.content == page.content, "a gzipped copy's tag is not the plain copy's")
+    }
+
+    @Test(arguments: [IETF.RFC.`9110`.Method.post, .put, .delete])
+    func `a held tag is a failed precondition to any method but GET and HEAD`(_ method: IETF.RFC.`9110`.Method) throws {
+        let first = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(), tag: Self.tag)
+        let tag = try #require(first.headers[.etag].first?.text)
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(method, holding: tag), tag: Self.tag)
+        #expect(delivered.status == .preconditionFailed && (delivered.content ?? []).isEmpty)
+        let head = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(.head, holding: tag), tag: Self.tag)
+        #expect(head.status == .notModified)
+        let replaced = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(method, matching: "\"before\""), tag: Self.tag)
+        #expect(replaced.status == .ok, "the handler has changed the representation that If-Match named")
+    }
+
+    @Test
+    func `a held tag on a later field line counts`() throws {
+        let first = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(), tag: Self.tag)
+        let tag = try #require(first.headers[.etag].first?.text)
+        var asked = request(holding: "\"other\"")
+        asked.headers.append(IETF.RFC.`9110`.Field(name: .ifNoneMatch, value: IETF.RFC.`9110`.Field.Value(unchecked: tag)))
+        #expect(IETF.RFC.`9110`.Message.Response(delivering: page, to: asked, tag: Self.tag).status == .notModified)
     }
 
     @Test
