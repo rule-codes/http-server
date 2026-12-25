@@ -197,6 +197,24 @@ let package = Package(
             ]
         ),
         .executableTarget(
+            name: "_Slow Test Process",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .target(name: "HTTP Server Socket"),
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Socket"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Socket"])),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Socket"])),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Socket"])),
+                .product(
+                    name: "ISO 9945 Kernel Terminal",
+                    package: "iso-9945",
+                    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Socket"])
+                ),
+                .product(name: "Terminal", package: "terminal", condition: .when(traits: ["Socket"])),
+            ],
+            path: "Tests/_Slow Test Process"
+        ),
+        .executableTarget(
             name: "_Serve Test Process",
             dependencies: [
                 .target(name: "HTTP Server"),

@@ -186,7 +186,7 @@
                 let refused = await client.read(until: "\r\n\r\n")
                 #expect(refused.hasPrefix("HTTP/1.1 400 "))
                 #expect(!refused.contains("late."))
-                #expect(events.all.contains { if case .answered("POST", "/a", 400, _) = $0 { true } else { false } })
+                #expect(await events.holds { if case .answered("POST", "/a", 400, _) = $0 { true } else { false } })
             }
         }
 
@@ -220,7 +220,7 @@
                 let refused = await client.read(until: "\r\n\r\n")
                 #expect(refused.hasPrefix("HTTP/1.1 413"))
                 #expect(!refused.contains("failed"))
-                #expect(events.all.contains { if case .answered("POST", "/a", 413, _) = $0 { true } else { false } })
+                #expect(await events.holds { if case .answered("POST", "/a", 413, _) = $0 { true } else { false } })
                 client.send(Self.length)
                 #expect(await client.read(until: "].").hasSuffix("got hello []."))
             }
@@ -380,7 +380,7 @@
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhe")
                 let answer = await client.read(until: "\r\n\r\n")
                 #expect(answer.hasPrefix("HTTP/1.1 503"))
-                #expect(events.all.contains { if case .cut("POST", "/a", _) = $0 { true } else { false } })
+                #expect(await events.holds { if case .cut("POST", "/a", _) = $0 { true } else { false } })
                 client.send("llo")
                 client.send("GET /b HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 #expect(await client.read(until: "body.").hasSuffix("no body."))

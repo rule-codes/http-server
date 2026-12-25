@@ -36,6 +36,18 @@
             throw Unstarted()
         }
 
+        func holds(_ matches: (HTTP.Server.Event) -> Bool) async -> Bool {
+            for _ in 0..<1_000 {
+                if all.contains(where: matches) { return true }
+                do {
+                    try await Task.sleep(for: .milliseconds(10))
+                } catch {
+                    return false
+                }
+            }
+            return false
+        }
+
         struct Unstarted: Swift.Error {}
     }
 
@@ -59,7 +71,7 @@
             let answer = await socket.read(until: "hello /apps?token=secret")
             socket.close()
             #expect(answer.hasPrefix("HTTP/1.1 200"))
-            #expect(events.all.contains { if case .answered("GET", "/apps", 200, _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .answered("GET", "/apps", 200, _) = $0 { true } else { false } })
             #expect(!events.all.description.contains("secret"))
             server.cancel()
             try await server.value
@@ -267,7 +279,7 @@
             socket.close()
             #expect(answer.hasPrefix("HTTP/1.1 503"))
             #expect(clock.now - started < .seconds(5))
-            #expect(events.all.contains { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
         }
 
         @Test
@@ -433,7 +445,7 @@
             #expect(answer.hasSuffix("whole answer"))
             #expect(answer.lowercased().contains("connection: close"))
             #expect(rest.isEmpty)
-            #expect(events.all.contains { if case .answered("GET", "/open", 200, _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .answered("GET", "/open", 200, _) = $0 { true } else { false } })
             #expect(events.all.last == .stopped)
         }
 
@@ -453,7 +465,7 @@
             let answer = await socket.read(until: "took 4")
             socket.close()
             #expect(answer.hasSuffix("took 4"))
-            #expect(events.all.contains { if case .answered("OPTIONS", "/", 200, _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .answered("OPTIONS", "/", 200, _) = $0 { true } else { false } })
         }
 
         @Test

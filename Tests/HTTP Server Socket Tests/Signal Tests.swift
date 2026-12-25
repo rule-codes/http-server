@@ -16,7 +16,7 @@
         func `a server that gets SIGTERM or SIGINT answers the open exchange and exits with 0`(
             _ signal: ISO.`9945`.Kernel.Signal.Number
         ) async throws {
-            let configuration = Process.Spawn.Configuration(executable: try #require(Self.helper), stdout: .pipe)
+            let configuration = Process.Spawn.Configuration(executable: try #require(Self.helper(named: "_Serve Test Process")), stdout: .pipe)
             let finished = try await Process.Spawn.running(configuration) { child throws in
                 var output = child.output.take()!
                 var said = ""
@@ -49,10 +49,10 @@
             return CommandLine.arguments[0]
         }
 
-        static var helper: String? {
+        static func helper(named name: String) -> String? {
             var folder = image.split(separator: "/", omittingEmptySubsequences: false).dropLast()
             while !folder.isEmpty {
-                let path = (folder + ["_Serve Test Process"]).joined(separator: "/")
+                let path = (folder + [Substring(name)]).joined(separator: "/")
                 if unsafe access(path, X_OK) == 0 { return path }
                 folder = folder.dropLast()
             }

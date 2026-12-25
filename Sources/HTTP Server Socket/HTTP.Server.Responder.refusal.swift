@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Clock_Concurrency
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
@@ -24,7 +25,9 @@
         func refuse(_ status: IETF.RFC.`9110`.Status, _ messages: consuming Messages, _ writer: consuming Socket.Writer) async {
             var writer = writer
             if let bytes = Self.bytes(of: Self.empty(status), answering: .get, closing: true, keeping: false) {
-                _ = await Self.write(bytes, to: &writer)
+                do throws(Clock.Interruption<Socket.Failure>) {
+                    try await write(bytes, to: &writer)
+                } catch {}
             }
             await writer.close()
             await linger(messages.surrender())

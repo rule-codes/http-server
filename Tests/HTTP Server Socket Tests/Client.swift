@@ -29,6 +29,15 @@
             self.descriptor = descriptor
         }
 
+        var local: Int {
+            var address = sockaddr_in()
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let found = withUnsafeMutablePointer(to: &address) { pointer in
+                unsafe pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { unsafe getsockname(descriptor, $0, &length) }
+            }
+            return found == 0 ? Int(UInt16(bigEndian: address.sin_port)) : 0
+        }
+
         func send(_ text: String) {
             let bytes = Array(text.utf8)
             _ = bytes.withUnsafeBytes { unsafe write(descriptor, $0.baseAddress, $0.count) }
@@ -56,6 +65,25 @@
                 }
             }
             return String(decoding: received, as: UTF8.self)
+        }
+
+        func drain() async -> Int {
+            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+            var received = 0
+            while true {
+                let count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
+                if count > 0 {
+                    received += count
+                } else if count == 0 {
+                    return received
+                } else {
+                    do {
+                        try await Task.sleep(for: .milliseconds(10))
+                    } catch {
+                        return received
+                    }
+                }
+            }
         }
 
         func ended(within window: Duration) async -> Bool {

@@ -27,13 +27,34 @@
         }
 
         @Test
-        func `the limits left out are sixty, seventy-five and sixty seconds, 4096 connections and a mebibyte of body`() {
+        func `the limits left out are sixty, seventy-five, sixty and sixty seconds, 4096 connections and a mebibyte of body`() {
             let limits = HTTP.Server.Responder.Limits()
             #expect(limits.head == .seconds(60))
             #expect(limits.silence == .seconds(75))
             #expect(limits.pause == .seconds(60))
             #expect(limits.connections == Cardinal(UInt(4_096)))
+            #expect(limits.write == .seconds(60))
             #expect(HTTP.Server.Responder.body == 1_048_576)
+        }
+
+        @Test
+        func `an answer a visitor does not take is cut after its time, and one that is taken arrives whole`() async throws {
+            let length = 32 * 1024 * 1024
+            let answer = plain(Swift.String(repeating: "a", count: length))
+            let events = Events()
+            var responder = HTTP.Server.Responder(log: events.log, answer: { _ in answer })
+            responder.limits.write = .seconds(2)
+            let (server, port) = try await started(responder, events)
+            defer { server.cancel() }
+            let slow = try #require(Client(port: port))
+            defer { slow.close() }
+            slow.send(Self.request)
+            #expect(await events.holds { if case .cut = $0 { true } else { false } })
+            #expect(await slow.drain() < length)
+            let other = try #require(Client(port: port))
+            defer { other.close() }
+            other.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            #expect(await other.drain() > length)
         }
 
         @Test

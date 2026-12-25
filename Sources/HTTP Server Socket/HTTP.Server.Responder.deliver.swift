@@ -1,6 +1,7 @@
 #if Socket && !os(Windows)
     import Byte
     import Cardinal
+    import Clock_Concurrency
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
@@ -14,15 +15,15 @@
             after head: [Byte],
             _ delivery: Delivery,
             during arrival: Arrival
-        ) async {
-            guard var writer = arrival.writer() else { return }
+        ) async -> Bool {
+            guard var writer = arrival.writer() else { return true }
             guard delivery.content else {
-                do throws(Socket.Failure) {
-                    try await writer.write(head.span)
+                do throws(Clock.Interruption<Socket.Failure>) {
+                    try await write(head, to: &writer)
                 } catch {}
                 await writer.close()
                 await arrival.messages()?.surrender().close()
-                return
+                return true
             }
             let (relay, feed) = AsyncStream<[Byte]>.makeStream()
             let (written, room) = AsyncStream<Void>.makeStream()
@@ -41,12 +42,13 @@
                 guard !Task.isCancelled, let messages = arrival.messages() else { return }
                 await Self.watch(messages.surrender(), pump)
             }
-            await Self.deliver(head, delivery, relay, room, pump, writing: &writer)
+            let taken = await Self.deliver(head, delivery, relay, room, pump, writing: &writer, by: self)
             await writer.close()
             if let rest = arrival.unfinished() { await linger(rest.surrender()) }
             watcher.cancel()
             await watcher.value
             await arrival.messages()?.surrender().close()
+            return taken
         }
 
         static func deliver(
@@ -55,18 +57,22 @@
             _ relay: AsyncStream<[Byte]>,
             _ room: AsyncStream<Void>.Continuation,
             _ pump: Task<Void, Never>,
-            writing writer: inout Socket.Writer
-        ) async {
+            writing writer: inout Socket.Writer,
+            by responder: Self
+        ) async -> Bool {
             defer { pump.cancel() }
-            do throws(Socket.Failure) {
-                try await writer.write(head.span)
+            do throws(Clock.Interruption<Socket.Failure>) {
+                try await responder.write(head, to: &writer)
                 for await chunk in relay {
-                    if !chunk.isEmpty { try await writer.write((delivery.coded ? framed(chunk) : chunk).span) }
+                    if !chunk.isEmpty { try await responder.write(delivery.coded ? framed(chunk) : chunk, to: &writer) }
                     room.yield()
                 }
                 pump.cancel()
-                if delivery.coded { try await writer.write(last.span) }
-            } catch {}
+                if delivery.coded { try await responder.write(last, to: &writer) }
+            } catch {
+                if case .expired = error { return false }
+            }
+            return true
         }
 
         static func head(of answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>, _ delivery: Delivery) -> [Byte]? {

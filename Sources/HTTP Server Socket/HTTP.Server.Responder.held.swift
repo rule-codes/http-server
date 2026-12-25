@@ -90,7 +90,9 @@
                 if let head = Self.head(of: streamed, delivery) {
                     log(.answered(method: method.description, path: path, status: streamed.status.code, after: clock.now - started))
                     exchanges.streaming(id)
-                    await stream(streamed.content, after: head, delivery, during: arrival)
+                    if !(await stream(streamed.content, after: head, delivery, during: arrival)) {
+                        log(.cut(method: method.description, path: path, after: limits.write))
+                    }
                     return nil
                 }
                 log(.refused(method: method.description, path: path))
@@ -130,7 +132,15 @@
                 outgoing = Self.failure
                 bytes = Self.bytes(of: outgoing, answering: method, closing: ending, keeping: keeping && !ending)
             }
-            let written = if let bytes { await Self.write(bytes, to: &writer) } else { false }
+            var written = false
+            if let bytes {
+                do throws(Clock.Interruption<Socket.Failure>) {
+                    try await write(bytes, to: &writer)
+                    written = true
+                } catch {
+                    if case .expired = error { log(.cut(method: method.description, path: path, after: limits.write)) }
+                }
+            }
             if written, answered != nil { log(.answered(method: method.description, path: path, status: outgoing.status.code, after: clock.now - started)) }
             if written, !ending {
                 if ended { return Line(messages: messages, writer: writer) }
@@ -294,15 +304,6 @@
                 }
             }
             return bytes
-        }
-
-        static func write(_ bytes: [Byte], to writer: inout Socket.Writer) async -> Bool {
-            do throws(Socket.Failure) {
-                try await writer.write(bytes.span)
-            } catch {
-                return false
-            }
-            return true
         }
     }
 #endif

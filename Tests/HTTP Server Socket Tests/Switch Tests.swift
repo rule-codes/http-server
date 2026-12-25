@@ -47,7 +47,7 @@
             socket.send("GET /after HTTP/1.1\r\n\r\n")
             #expect(await socket.read(until: "\r\n\r\n") == "GET /after HTTP/1.1\r\n\r\n")
             socket.close()
-            #expect(events.all.contains { if case .answered("GET", "/echo", 101, _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .answered("GET", "/echo", 101, _) = $0 { true } else { false } })
         }
 
         @Test
@@ -155,7 +155,7 @@
             let answer = await socket.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 500"))
             #expect(!ran.isOpen)
-            #expect(events.all.contains { if case .answered("GET", "/plain", 500, _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .answered("GET", "/plain", 500, _) = $0 { true } else { false } })
             socket.close()
         }
 
@@ -209,7 +209,7 @@
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
             #expect(await socket.ended(within: .seconds(5)))
-            #expect(events.all.contains { if case .cut("GET", "/echo", _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .cut("GET", "/echo", _) = $0 { true } else { false } })
             socket.close()
         }
 
