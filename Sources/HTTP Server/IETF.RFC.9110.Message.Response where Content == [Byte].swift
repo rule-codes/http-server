@@ -14,10 +14,10 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     ) {
         let body = response.content ?? []
         let textual =
-            response.headers[.contentType].first
+            response.headers.first(.contentType)
             .flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }?.isTextual ?? false
         let accepted =
-            request.headers[.acceptEncoding].first.map {
+            request.headers.first(.acceptEncoding).map {
                 IETF.RFC.`9110`.Negotiation.EncodingPreference.best(
                     of: [.gzip, .identity],
                     accepting: IETF.RFC.`9110`.Negotiation.EncodingPreference.parse($0.description)
@@ -34,7 +34,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
             headers.append(IETF.RFC.`9110`.Field(name: .contentEncoding, value: IETF.RFC.`9110`.Field.Value(unchecked: "gzip")))
         }
 
-        let written = headers[.cacheControl].first.map {
+        let written = headers.first(.cacheControl).map {
             var input = ArraySlice([Byte](utf8: $0.description))
             return IETF.RFC.`9111`.Cache.Control.coder.parse(&input)
         }
@@ -43,7 +43,7 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         var outcome: IETF.RFC.`9110`.Precondition.Outcome
         var sent: [Byte]
         if control.noStore {
-            outcome = request.headers[.ifRange].isEmpty ? .proceed : .ignoringRange
+            outcome = request.headers.first(.ifRange) == nil ? .proceed : .ignoringRange
             sent = gzipped ? IETF.RFC.`1952`.compress(body, level: .best) : body
         } else {
             let given = tag(body)

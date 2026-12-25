@@ -27,7 +27,7 @@ extension HTTP.Server.Crawl.Page {
     public var status: IETF.RFC.`9110`.Status { response.status }
 
     public var type: IETF.RFC.`9110`.MediaType? {
-        response.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
+        response.headers.first(.contentType).flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
     }
 
     public var isPage: Bool { Self.isPage(response) }
@@ -47,8 +47,8 @@ extension HTTP.Server.Crawl.Page {
     }
 
     public var title: String? {
-        html.firstRange(of: "<title>").flatMap { start in
-            html[start.upperBound...].firstRange(of: "</title>").map { Self.decoded(String(html[start.upperBound..<$0.lowerBound])) }
+        Self.range(of: "<title>", in: html[...]).flatMap { start in
+            Self.range(of: "</title>", in: html[start.upperBound...]).map { Self.decoded(String(html[start.upperBound..<$0.lowerBound])) }
         }
     }
 
@@ -75,30 +75,54 @@ extension HTTP.Server.Crawl.Page {
     }
 
     public var text: String {
-        var body = html.firstRange(of: "<body").map { String(html[$0.lowerBound...]) } ?? html
-        for name in ["style", "script"] {
-            while let open = body.firstRange(of: "<\(name)"), let close = body[open.upperBound...].firstRange(of: "</\(name)>") {
+        var body = Self.range(of: "<body", in: html[...]).map { String(html[$0.lowerBound...]) } ?? html
+        for (start, end) in [("<style", "</style>"), ("<script", "</script>")] {
+            while let open = Self.range(of: start, in: body[...]), let close = Self.range(of: end, in: body[open.upperBound...]) {
                 body.removeSubrange(open.lowerBound..<close.upperBound)
             }
         }
-        return Self.decoded(body.replacing(/<[^>]*>/, with: " ")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return Self.decoded(Self.untagged(body)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     public var weight: Int {
-        var rest = html
-        while let open = rest.firstRange(of: "<style>"), let close = rest[open.upperBound...].firstRange(of: "</style>") {
-            rest.removeSubrange(open.lowerBound..<close.upperBound)
+        var weight = html.utf8.count
+        var rest = html[...]
+        while let open = Self.range(of: "<style>", in: rest), let close = Self.range(of: "</style>", in: rest[open.upperBound...]) {
+            weight -= rest[open.lowerBound..<close.upperBound].utf8.count
+            rest = rest[close.upperBound...]
         }
-        return rest.utf8.count
+        return weight
     }
 
     static func isPage(_ response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> Bool {
-        response.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
+        response.headers.first(.contentType).flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
             .map(IETF.RFC.`9110`.MediaRange(.html).contains) ?? false
     }
 
     static func text(of response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> String {
         String(decoding: (response.content ?? []).map(\.bitPattern), as: UTF8.self)
+    }
+
+    private static func range(of marker: String, in text: Substring) -> Range<String.Index>? {
+        var start = text.startIndex
+        while start < text.endIndex {
+            if text[start...].starts(with: marker) { return start..<text.index(start, offsetBy: marker.count) }
+            text.formIndex(after: &start)
+        }
+        return nil
+    }
+
+    private static func untagged(_ html: String) -> String {
+        var untagged = String()
+        untagged.reserveCapacity(html.utf8.count)
+        var rest = html[...]
+        while let open = rest.firstIndex(of: "<"), let close = rest[open...].firstIndex(of: ">") {
+            untagged += rest[..<open]
+            untagged += " "
+            rest = rest[rest.index(after: close)...]
+        }
+        untagged += rest
+        return untagged
     }
 
     public static func decoded(_ text: String) -> String {

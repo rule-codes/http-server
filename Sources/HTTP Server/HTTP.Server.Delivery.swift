@@ -49,7 +49,7 @@ extension HTTP.Server.Delivery {
         from status: IETF.RFC.`9110`.Status,
         length: Int
     ) -> IETF.RFC.`9110`.Range.Content? {
-        guard status == .ok, let field = request.headers[.range].first, let range = IETF.RFC.`9110`.Range(field) else { return nil }
+        guard status == .ok, let field = request.headers.first(.range), let range = IETF.RFC.`9110`.Range(field) else { return nil }
         switch range.answer(method: request.method, length: Cardinal(UInt(length)), policy: .init()) {
         case .ignore: return nil
         case .partial(let parts): return parts.count == 1 ? parts.first : nil

@@ -33,7 +33,7 @@ extension HTTP.Server {
 
 extension HTTP.Server.Canonical {
     public func answer<Asked>(_ request: IETF.RFC.`9110`.Message.Request<Asked>) -> IETF.RFC.`9110`.Message.Response<[Byte]>? {
-        guard let host = request.headers[.host].first.map({ HTTP.Server.name(ofHost: $0.text) }) else { return nil }
+        guard let host = request.headers.first(.host).map({ HTTP.Server.name(ofHost: $0.text) }) else { return nil }
         let status: IETF.RFC.`9110`.Status
         if let sole {
             guard host != sole || isDowngraded(request.headers) else { return nil }
