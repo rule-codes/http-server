@@ -92,8 +92,20 @@
             }
         }
 
+        func room(below limit: Int) async {
+            let (freed, continuation) = AsyncStream<Void>.makeStream()
+            let isFull = state.withLock { state in
+                guard state.tasks.count >= limit else { return false }
+                state.freed = continuation
+                return true
+            }
+            guard isFull else { return }
+            for await _ in freed { return }
+        }
+
         private func end(_ id: Int) {
             state.withLock { state in
+                state.freed.take()?.yield()
                 state.phases[id] = nil
                 state.tasks[id] = nil
                 state.stops[id] = nil

@@ -12,6 +12,7 @@
             var tasks: [Int: Task<Void, Never>] = [:]
             var stops: [Int: AsyncStream<Never>.Continuation] = [:]
             var expired = false
+            var freed: AsyncStream<Void>.Continuation?
         }
     }
 #endif

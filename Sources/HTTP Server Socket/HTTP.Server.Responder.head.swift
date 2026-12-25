@@ -11,7 +11,7 @@
     extension HTTP.Server.Responder {
         func isRead(_ arrival: Arrival) async -> Bool {
             do {
-                return try await ContinuousClock().within(deadline) { () async throws(CancellationError) -> Bool in
+                return try await clock.within(deadline) { () async throws(CancellationError) -> Bool in
                     do throws(HTTP.Server.Body.Error) {
                         while try await arrival.next() != nil {}
                     } catch {

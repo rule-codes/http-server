@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Cardinal
     import HTTP
     public import HTTP_Server
     public import IETF_RFC_3986
@@ -62,6 +63,8 @@
             log(.started(host: HTTP.Server.name(of: host), port: Self.port(of: listener, requested: Int(port.value))))
             let exchanges = Exchanges()
             while !Task.isCancelled {
+                await exchanges.room(below: max(1, Int(bitPattern: limits.connections)))
+                guard !Task.isCancelled else { break }
                 let accepted: Socket.Accepted
                 do throws(Socket.Failure) {
                     accepted = try await listener.accept()

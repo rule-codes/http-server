@@ -1,6 +1,7 @@
 #if Socket && !os(Windows)
     import Byte
     import Cardinal
+    import Clock_Concurrency
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
@@ -18,11 +19,23 @@
 
             let declared: Int?
 
-            init(_ line: consuming Line, _ head: IETF.RFC.`9112`.Request.Head, limit: Int) {
+            let pause: Duration
+
+            let clock: any Clock.`Protocol`<Duration>
+
+            init(
+                _ line: consuming Line,
+                _ head: IETF.RFC.`9112`.Request.Head,
+                limit: Int,
+                pause: Duration,
+                clock: some Clock.`Protocol`<Duration>
+            ) {
                 let expects =
                     head.length.hasBody && head.line.version >= IETF.RFC.`9112`.Version.value
                     && head.headers[.expect].contains { $0.text.lowercased() == "100-continue" }
                 self.limit = limit
+                self.pause = pause
+                self.clock = clock
                 self.declared = head.length.fixed.map { Int(clamping: $0) }
                 self.state = Mutex(State(messages: line.messages, writer: line.writer, expects: expects))
             }
@@ -55,11 +68,18 @@
                 throw .broken
             }
             let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
-            do throws(HTTP.Server.Responder.Messages.Failure) {
-                event = try await messages.next()
+            do throws(Clock.Interruption<HTTP.Server.Responder.Messages.Failure>) {
+                event = try await clock.within(pause) { () async throws(HTTP.Server.Responder.Messages.Failure) in
+                    try await HTTP.Server.Responder.event(of: &messages)
+                }
             } catch {
                 let cancelled = Task.isCancelled
-                await give(messages, cancelled ? .arriving : .broken(HTTP.Server.Responder.refusal(of: error)))
+                let status: IETF.RFC.`9110`.Status? =
+                    switch error {
+                    case .expired: .requestTimeout
+                    case .failed(let failure): HTTP.Server.Responder.refusal(of: failure)
+                    }
+                await give(messages, cancelled ? .arriving : .broken(status))
                 throw cancelled ? .cancelled : .broken
             }
             switch event {
@@ -81,8 +101,9 @@
 
         func drain() async {
             guard var messages = state.withLock({ $0.expects ? nil : $0.messages.take() }) else { return }
-            let trailers = await HTTP.Server.Responder.discard(&messages, upTo: .max)
-            await give(messages, trailers.map(Progress.ended) ?? .broken(nil))
+            let bound = HTTP.Server.Responder.rest
+            let trailers = await HTTP.Server.Responder.discard(&messages, upTo: bound, pause: pause, clock: clock)
+            await give(messages, trailers.map(Progress.ended) ?? (isOver ? .arriving : .broken(nil)))
         }
 
         func writer() -> Socket.Writer? {

@@ -10,17 +10,19 @@
     import Stream
 
     extension HTTP.Server.Responder {
-        typealias Messages = Stream.Messages<Socket.Reader, IETF.RFC.`9112`.Connection.Server.Decoder>
+        typealias Messages = Stream.Messages<Socket.Reader, Decoder>
 
         static let held = Cardinal(UInt(128 * 1024))
 
         func converse(_ connection: consuming Socket.Connection, _ id: Int, _ exchanges: Exchanges) async {
             var line: Line? = Line(
-                messages: Messages(connection.reader, IETF.RFC.`9112`.Connection.Server.Decoder(), limit: Self.held),
+                messages: Messages(connection.reader, Decoder(), limit: Self.held),
                 writer: connection.writer
             )
+            var isFirst = true
             while exchanges.idle(id), let open = line.take() {
-                line = await exchange(open, id, exchanges)
+                line = await exchange(open, first: isFirst, id, exchanges)
+                isFirst = false
             }
             if let left = line.take() { await left.close() }
         }
@@ -29,21 +31,27 @@
             Swift.String((target.reference ?? "/").prefix { $0 != "?" && $0 != "#" })
         }
 
-        private func exchange(_ line: consuming Line, _ id: Int, _ exchanges: Exchanges) async -> Line? {
+        private func exchange(_ line: consuming Line, first: Bool, _ id: Int, _ exchanges: Exchanges) async -> Line? {
             let head: IETF.RFC.`9112`.Request.Head
-            do throws(Messages.Failure) {
-                guard case .head(let next) = try await line.messages.next(), exchanges.busy(id) else {
+            switch await arriving(&line.messages, first: first, on: clock) {
+            case .head(let next):
+                guard exchanges.busy(id) else {
                     await line.close()
                     return nil
                 }
                 head = next
-            } catch {
-                if let status = Self.refusal(of: error), exchanges.busy(id) {
-                    log(.refused(method: "", path: ""))
-                    await refuse(status, line.messages, line.writer)
-                } else {
+
+            case .refused(let status):
+                guard exchanges.busy(id) else {
                     await line.close()
+                    return nil
                 }
+                if status != .requestTimeout { log(.refused(method: "", path: "")) }
+                await refuse(status, line.messages, line.writer)
+                return nil
+
+            case .gone:
+                await line.close()
                 return nil
             }
             let clock = ContinuousClock()
@@ -51,7 +59,7 @@
             let method = head.line.method
             let path = Self.logged(head.line.target.semantic)
             let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
-            let arrival = Arrival(line, head, limit: limit(type))
+            let arrival = Arrival(line, head, limit: limit(type), pause: limits.pause, clock: self.clock)
             if !head.length.hasBody { await arrival.drain() }
             let refusal = Self.refusal(of: head)
             let reply: Reply? = if let refusal { .answer(.whole(Self.empty(refusal))) } else { await answer(head, arrival) }
@@ -104,7 +112,7 @@
                 return nil
             }
             let ended = arrival.trailers != nil
-            let (closing, keeping) = Self.persistence(of: head, messages.decoder.connection)
+            let (closing, keeping) = Self.persistence(of: head, messages.decoder.requests.connection)
             var outgoing = Self.unavailable
             if case .whole(let whole) = answered {
                 outgoing = whole
@@ -126,7 +134,7 @@
             if written, answered != nil { log(.answered(method: method.description, path: path, status: outgoing.status.code, after: clock.now - started)) }
             if written, !ending {
                 if ended { return Line(messages: messages, writer: writer) }
-                if exchanges.idle(id), await Self.discard(&messages, upTo: Self.rest) != nil { return Line(messages: messages, writer: writer) }
+                if exchanges.idle(id), await Self.discard(&messages, upTo: Self.rest, pause: limits.pause, clock: self.clock) != nil { return Line(messages: messages, writer: writer) }
             }
             await writer.close()
             if written, !ended {
@@ -164,7 +172,7 @@
             do throws(HTTP.Server.Body.Error) {
                 while let piece = try await arrival.next() { content.append(contentsOf: piece) }
             } catch {
-                if arrival.isOver { await arrival.drain() }
+                if arrival.isOver, arrival.isRestSmall(within: Self.rest) { await arrival.drain() }
                 return nil
             }
             return content
@@ -172,7 +180,7 @@
 
         private func timed(_ answer: nonisolated(nonsending) () async -> Reply) async -> Reply? {
             do {
-                return try await ContinuousClock().within(deadline) { () async throws(CancellationError) -> Reply in
+                return try await clock.within(deadline) { () async throws(CancellationError) -> Reply in
                     let answered = await answer()
                     if Task.isCancelled { throw CancellationError() }
                     return answered

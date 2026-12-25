@@ -227,6 +227,7 @@ let package = Package(
                 .target(name: "HTTP Server"),
                 .target(name: "HTTP Server Socket"),
                 .product(name: "Async Promise", package: "async"),
+                .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Socket"])),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
