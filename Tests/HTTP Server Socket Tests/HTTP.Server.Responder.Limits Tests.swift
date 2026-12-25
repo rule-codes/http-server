@@ -163,6 +163,33 @@
         }
 
         @Test
+        func `every other form of responder that names no limit of a body refuses one over a mebibyte`() async throws {
+            let read: @Sendable (IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>) async -> HTTP.Server.Answer = { request in
+                do throws(HTTP.Server.Body.Error) {
+                    if let body = request.content { for try await _ in body {} }
+                } catch {
+                    return .whole(plain("refused"))
+                }
+                return .whole(plain("took it"))
+            }
+            let forms: [@Sendable (Events) -> HTTP.Server.Responder] = [
+                { HTTP.Server.Responder(log: $0.log, arriving: read) },
+                { HTTP.Server.Responder(log: $0.log, switching: { _ in .answer(.whole(plain("took it"))) }) },
+                { HTTP.Server.Responder(log: $0.log, arrivingSwitching: { request in .answer(await read(request)) }) },
+            ]
+            for form in forms {
+                let events = Events()
+                let responder = form(events)
+                let (server, port) = try await started(responder, events)
+                defer { server.cancel() }
+                let client = try #require(Client(port: port))
+                defer { client.close() }
+                client.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1048577\r\n\r\n")
+                #expect(await client.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 413"))
+            }
+        }
+
+        @Test
         func `at the limit of connections a further one waits, and is served when an idle one ends`() async throws {
             let clock = Moved()
             let events = Events()

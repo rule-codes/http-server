@@ -4,7 +4,7 @@
     public import HTTP_Server
 
     extension HTTP.Server.Responder {
-        public struct Limits: Sendable, Equatable {
+        public struct Limits: Sendable, Hashable {
             public var head: Duration
 
             public var silence: Duration
