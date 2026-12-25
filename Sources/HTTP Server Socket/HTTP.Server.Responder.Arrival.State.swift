@@ -10,6 +10,7 @@
             var writer: Writer?
             var progress = Progress.arriving
             var count = 0
+            var waited: Duration = .zero
             var over = false
             var expects: Bool
             var sealed = false

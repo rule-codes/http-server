@@ -21,34 +21,6 @@
             return nil
         }
 
-        static func discard<Reader: Stream.Reader & ~Copyable>(
-            _ messages: inout Messages<Reader>,
-            upTo bound: Int,
-            pause: Duration,
-            clock: some Clock.`Protocol`<Duration>
-        ) async -> IETF.RFC.`9110`.Message.Trailers? where Reader.End == Void {
-            var room = bound
-            while true {
-                let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
-                do throws(Clock.Interruption<Messages<Reader>.Failure>) {
-                    event = try await clock.within(pause) { () async throws(Messages<Reader>.Failure) in try await Self.event(of: &messages) }
-                } catch {
-                    return nil
-                }
-                switch event {
-                case .body(let bytes):
-                    guard bytes.count <= room else { return nil }
-                    room -= bytes.count
-
-                case .end(let trailers):
-                    return trailers
-
-                case .head, nil:
-                    return nil
-                }
-            }
-        }
-
         func linger<Reader: Stream.Reader & ~Copyable>(_ rest: consuming Stream.Prefixed<Reader>) async where Reader.End == Void {
             await linger(rest, on: clock)
         }

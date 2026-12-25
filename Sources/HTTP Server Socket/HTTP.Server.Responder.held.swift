@@ -69,7 +69,7 @@
             let method = head.line.method
             let path = Self.logged(head.line.target.semantic)
             let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
-            let arrival = Arrival(line, head, limit: limit(type), pause: limits.pause, clock: self.clock)
+            let arrival = Arrival(line, head, limit: limit(type), pause: limits.pause, rate: limits.rate, clock: self.clock)
             if !head.length.hasBody { await arrival.drain() }
             let refusal = Self.refusal(of: head)
             let reply: Reply? = if let refusal { .answer(.whole(Self.empty(refusal))) } else { await answer(head, arrival, below.facts(head.line.version)) }
@@ -154,7 +154,7 @@
             if written, answered != nil { log(.answered(method: method.description, path: path, status: outgoing.status.code, after: clock.now - started)) }
             if written, !ending {
                 if ended { return Line(messages: messages, writer: writer) }
-                if exchanges.idle(id), await Self.discard(&messages, upTo: Self.rest, pause: limits.pause, clock: self.clock) != nil { return Line(messages: messages, writer: writer) }
+                if exchanges.idle(id), await arrival.discard(&messages, upTo: Self.rest) != nil { return Line(messages: messages, writer: writer) }
             }
             await end(writer, isWhole: written)
             if written, !ended {

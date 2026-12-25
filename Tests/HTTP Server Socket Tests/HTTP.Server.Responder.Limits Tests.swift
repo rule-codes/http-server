@@ -27,13 +27,14 @@
         }
 
         @Test
-        func `the limits left out are sixty, seventy-five, sixty and sixty seconds, 4096 connections and a mebibyte of body`() {
+        func `the limits left out are sixty, seventy-five, sixty and sixty seconds, 4096 connections, 500 bytes a second after twenty seconds and a mebibyte of body`() {
             let limits = HTTP.Server.Responder.Limits()
             #expect(limits.head == .seconds(60))
             #expect(limits.silence == .seconds(75))
             #expect(limits.pause == .seconds(60))
             #expect(limits.connections == Cardinal(UInt(4_096)))
             #expect(limits.write == .seconds(60))
+            #expect(limits.rate == HTTP.Server.Responder.Limits.Rate(grace: .seconds(20), bytes: Cardinal(UInt(500))))
             #expect(HTTP.Server.Responder.body == 1_048_576)
         }
 
@@ -141,7 +142,9 @@
         func `a body that stops half way gets 408 sixty seconds after its last piece`(start: String) async throws {
             let clock = Moved()
             let events = Events()
-            let (server, port) = try await started(Self.echoing(on: clock, events), events)
+            var responder = Self.echoing(on: clock, events)
+            responder.limits.rate = HTTP.Server.Responder.Limits.Rate(grace: .seconds(3_600))
+            let (server, port) = try await started(responder, events)
             defer { server.cancel() }
             let client = try #require(Client(port: port))
             defer { client.close() }
@@ -155,6 +158,139 @@
             let answer = await client.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 408"))
             #expect(answer.lowercased().contains("connection: close"))
+        }
+
+        @Test(arguments: [
+            ("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n", "abcd"),
+            ("POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n", "4\r\nabcd\r\n"),
+        ])
+        func `a body of a few bytes every ten seconds gets 408 after twenty seconds`(head: String, piece: String) async throws {
+            let clock = Moved()
+            let events = Events()
+            let (server, port) = try await started(Self.echoing(limit: 1_000, on: clock, events), events)
+            defer { server.cancel() }
+            let slow = try #require(Client(port: port))
+            defer { slow.close() }
+            slow.send(head)
+            await clock.awaits(20)
+            await clock.advance(10)
+            slow.send(piece)
+            await clock.awaits(20)
+            await clock.advance(9)
+            #expect(!(await slow.ended(within: Self.still)))
+            await clock.advance(1)
+            let answer = await slow.read(until: "\r\n\r\n")
+            #expect(answer.hasPrefix("HTTP/1.1 408"))
+            #expect(answer.lowercased().contains("connection: close"))
+            #expect(await events.holds { if case .answered(_, _, 408, _) = $0 { true } else { false } })
+        }
+
+        @Test
+        func `a body that stays above the lowest speed is taken whole`() async throws {
+            let clock = Moved()
+            let events = Events()
+            let (server, port) = try await started(Self.echoing(limit: 100_000, on: clock, events), events)
+            defer { server.cancel() }
+            let client = try #require(Client(port: port))
+            defer { client.close() }
+            let piece = String(repeating: "x", count: 6_000)
+            client.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 24000\r\n\r\n")
+            await clock.awaits(20)
+            await clock.advance(10)
+            client.send(piece)
+            await clock.awaits(20)
+            await clock.advance(9)
+            client.send(piece)
+            await clock.awaits(24)
+            await clock.advance(4)
+            client.send(piece)
+            await clock.awaits(36)
+            await clock.advance(12)
+            client.send(piece)
+            #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
+        }
+
+        @Test
+        func `the time a handler takes between two pieces does not count against a visitor`() async throws {
+            let clock = Moved()
+            let events = Events()
+            let (taken, take) = AsyncStream<Void>.makeStream()
+            let (released, release) = AsyncStream<Void>.makeStream()
+            var responder = HTTP.Server.Responder(
+                deadline: .seconds(3_600),
+                log: events.log,
+                arriving: { request in
+                    do throws(HTTP.Server.Body.Error) {
+                        if let body = request.content {
+                            for try await _ in body {
+                                take.yield()
+                                for await _ in released { break }
+                            }
+                        }
+                    } catch {
+                        return .whole(plain("refused"))
+                    }
+                    return .whole(plain("took it"))
+                }
+            )
+            responder.clock = clock
+            let (server, port) = try await started(responder, events)
+            defer { server.cancel() }
+            let client = try #require(Client(port: port))
+            defer { client.close() }
+            client.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 8\r\n\r\nhalf")
+            for await _ in taken { break }
+            await clock.advance(100)
+            release.finish()
+            await clock.awaits(120)
+            await clock.advance(19)
+            client.send("rest")
+            #expect(await client.read(until: "took it").hasPrefix("HTTP/1.1 200"))
+        }
+
+        @Test
+        func `a server without a lowest speed takes a slow body whole`() async throws {
+            let clock = Moved()
+            let events = Events()
+            var responder = Self.echoing(on: clock, events)
+            responder.limits.rate = nil
+            let (server, port) = try await started(responder, events)
+            defer { server.cancel() }
+            let client = try #require(Client(port: port))
+            defer { client.close() }
+            await clock.awaits(60)
+            await clock.advance(10)
+            client.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nabcd")
+            await clock.awaits(70, times: 2)
+            await clock.advance(50)
+            client.send("efgh")
+            await clock.awaits(120)
+            await clock.advance(50)
+            #expect(!(await client.ended(within: Self.still)))
+            client.send("ij")
+            #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
+        }
+
+        @Test
+        func `the rest of a body nothing reads is cut at the lowest speed too`() async throws {
+            let clock = Moved()
+            let events = Events()
+            var responder = HTTP.Server.Responder(log: events.log, arriving: { _ in .whole(plain("here")) })
+            responder.clock = clock
+            let (server, port) = try await started(responder, events)
+            defer { server.cancel() }
+            let slow = try #require(Client(port: port))
+            defer { slow.close() }
+            slow.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n")
+            #expect(await slow.read(until: "here").hasPrefix("HTTP/1.1 200"))
+            await clock.awaits(20)
+            await clock.advance(10)
+            slow.send("abcd")
+            await clock.awaits(20)
+            await clock.advance(9)
+            #expect(!(await slow.ended(within: Self.still)))
+            await clock.advance(1)
+            #expect(await slow.ended(within: .seconds(5)))
         }
 
         @Test

@@ -52,7 +52,7 @@
 
             static let all = [
                 Mode(testDescription: "slow head", arguments: ["-H", "-i", "10"], path: "/", limit: 60, stalls: true),
-                Mode(testDescription: "slow body", arguments: ["-B", "-i", "70", "-s", "8192"], path: "/", limit: 60, stalls: true),
+                Mode(testDescription: "slow body", arguments: ["-B", "-i", "10", "-s", "8192"], path: "/", limit: 20, stalls: true),
                 Mode(testDescription: "slow read", arguments: ["-X", "-n", "70", "-z", "32", "-w", "512", "-y", "1024"], path: "/large", limit: 60, stalls: true),
                 Mode(testDescription: "ranges", arguments: ["-R"], path: "/", limit: 75, stalls: false),
             ]

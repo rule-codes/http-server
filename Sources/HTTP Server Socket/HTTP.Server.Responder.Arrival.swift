@@ -20,6 +20,8 @@
 
             let pause: Duration
 
+            let rate: HTTP.Server.Responder.Limits.Rate?
+
             let clock: any Clock.`Protocol`<Duration>
 
             init(
@@ -27,6 +29,7 @@
                 _ head: IETF.RFC.`9112`.Request.Head,
                 limit: Int,
                 pause: Duration,
+                rate: HTTP.Server.Responder.Limits.Rate?,
                 clock: some Clock.`Protocol`<Duration>
             ) {
                 let expects =
@@ -34,6 +37,7 @@
                     && head.headers[.expect].contains { $0.text.lowercased() == "100-continue" }
                 self.limit = limit
                 self.pause = pause
+                self.rate = rate
                 self.clock = clock
                 self.declared = head.length.fixed.map { Int(clamping: $0) }
                 self.state = Mutex(State(messages: line.messages, writer: line.writer, expects: expects))
@@ -68,9 +72,7 @@
             }
             let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
             do throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) {
-                event = try await clock.within(pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
-                    try await HTTP.Server.Responder.event(of: &messages)
-                }
+                event = try await awaited(&messages, on: clock)
             } catch {
                 let cancelled = Task.isCancelled
                 let status: IETF.RFC.`9110`.Status? =
@@ -100,9 +102,32 @@
 
         func drain() async {
             guard var messages = state.withLock({ $0.expects ? nil : $0.messages.take() }) else { return }
-            let bound = HTTP.Server.Responder.rest
-            let trailers = await HTTP.Server.Responder.discard(&messages, upTo: bound, pause: pause, clock: clock)
+            let trailers = await discard(&messages, upTo: HTTP.Server.Responder.rest)
             await give(messages, trailers.map(Progress.ended) ?? (isOver ? .arriving : .broken(nil)))
+        }
+
+        func discard(_ messages: inout HTTP.Server.Responder.Messages<Reader>, upTo bound: Int) async -> IETF.RFC.`9110`.Message.Trailers? {
+            var room = bound
+            while true {
+                let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+                do throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) {
+                    event = try await awaited(&messages, on: clock)
+                } catch {
+                    return nil
+                }
+                switch event {
+                case .body(let bytes):
+                    guard bytes.count <= room else { return nil }
+                    room -= bytes.count
+                    state.withLock { $0.count += bytes.count }
+
+                case .end(let trailers):
+                    return trailers
+
+                case .head, nil:
+                    return nil
+                }
+            }
         }
 
         func writer() -> Writer? {
@@ -139,6 +164,22 @@
     }
 
     extension HTTP.Server.Responder.Arrival where Reader: ~Copyable, Writer: ~Copyable {
+        private func awaited<Clocked: Clock.`Protocol`>(
+            _ messages: inout HTTP.Server.Responder.Messages<Reader>,
+            on clock: Clocked
+        ) async throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) -> IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+        where Clocked.Duration == Duration {
+            let left = state.withLock { rate?.left(after: $0.count, waited: $0.waited) }
+            let start = clock.now
+            defer {
+                let spent = start.duration(to: clock.now)
+                state.withLock { $0.waited += spent }
+            }
+            return try await clock.within(left.map { min(pause, $0) } ?? pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
+                try await HTTP.Server.Responder.event(of: &messages)
+            }
+        }
+
         private func take() throws(HTTP.Server.Body.Error) -> HTTP.Server.Responder.Messages<Reader>? {
             try state.withLock { state throws(HTTP.Server.Body.Error) in
                 if state.over { throw .tooLong(limit: limit) }
