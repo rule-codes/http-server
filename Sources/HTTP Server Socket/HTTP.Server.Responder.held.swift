@@ -25,6 +25,10 @@
             if let left = line.take() { await left.close() }
         }
 
+        static func logged(_ target: IETF.RFC.`9110`.Target) -> Swift.String {
+            Swift.String((target.reference ?? "/").prefix { $0 != "?" && $0 != "#" })
+        }
+
         private func exchange(_ line: consuming Line, _ id: Int, _ exchanges: Exchanges) async -> Line? {
             let head: IETF.RFC.`9112`.Request.Head
             do throws(Messages.Failure) {
@@ -40,7 +44,7 @@
             let clock = ContinuousClock()
             let started = clock.now
             let method = head.line.method
-            let path = Swift.String((head.line.target.semantic.reference ?? "/").prefix { $0 != "?" && $0 != "#" })
+            let path = Self.logged(head.line.target.semantic)
             let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
             let arrival = Arrival(line, head, limit: limit(type))
             if !head.length.hasBody { await arrival.drain() }
@@ -54,7 +58,7 @@
                 if change.kind.refusal(method: method, headers: Self.headers(of: head)) != nil {
                     answered = .whole(IETF.RFC.`9110`.Message.Response(status: .internalServerError, headers: [Self.unstored]))
                 } else if await isRead(arrival) {
-                    await hand(change, during: arrival, id, exchanges, method: method.description, path: path, since: started)
+                    await hand(change, during: arrival, id, exchanges, method: method, target: head.line.target.semantic, since: started)
                     return nil
                 }
 

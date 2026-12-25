@@ -46,7 +46,17 @@
             return bytes
         }
 
-        func hand(_ change: Switch, during arrival: Arrival, _ id: Int, _ exchanges: Exchanges, method: String, path: String, since started: ContinuousClock.Instant) async {
+        func hand(
+            _ change: Switch,
+            during arrival: Arrival,
+            _ id: Int,
+            _ exchanges: Exchanges,
+            method: IETF.RFC.`9110`.Method,
+            target: IETF.RFC.`9110`.Target,
+            since started: ContinuousClock.Instant
+        ) async {
+            let method = method.description
+            let path = Self.logged(target)
             guard var writer = arrival.writer() else { return }
             guard let messages = arrival.messages() else {
                 await writer.close()
