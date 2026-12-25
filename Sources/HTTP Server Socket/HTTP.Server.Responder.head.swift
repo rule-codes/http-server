@@ -5,13 +5,12 @@
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
-    import Socket
     import Stream
 
     extension HTTP.Server.Responder {
-        func isRead(_ arrival: Arrival) async -> Bool {
+        func isRead<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(_ arrival: Arrival<Reader, Writer>) async -> Bool {
             do {
-                return try await clock.within(deadline) { () async throws(CancellationError) -> Bool in
+                return try await bounded { () async throws(CancellationError) -> Bool in
                     do throws(HTTP.Server.Body.Error) {
                         while try await arrival.next() != nil {}
                     } catch {
@@ -41,10 +40,11 @@
             )
         }
 
-        func hand(
+        func hand<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
             _ change: Switch,
+            _ run: Below<Reader, Writer>.Run,
             after head: [Byte],
-            during arrival: Arrival,
+            during arrival: Arrival<Reader, Writer>,
             _ id: Int,
             _ exchanges: Exchanges,
             method: IETF.RFC.`9110`.Method,
@@ -59,7 +59,7 @@
                 return
             }
             let clock = ContinuousClock()
-            do throws(Socket.Failure) {
+            do throws(Writer.Failure) {
                 try await writer.write(head.span)
             } catch {
                 await writer.close()
@@ -68,8 +68,8 @@
             }
             log(.answered(method: method, path: path, status: change.kind.status.code, after: clock.now - started))
             let stop = exchanges.switched(id)
-            let connection = HTTP.Server.Responder.Switch.Connection(reader: messages.surrender(), writer: writer)
-            if !(await change.run(connection, stop)) {
+            let connection = Stream.Duplex(reader: messages.surrender(), writer: writer)
+            if !(await run(connection, stop)) {
                 log(.cut(method: method, path: path, after: clock.now - started))
             }
         }

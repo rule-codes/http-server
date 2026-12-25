@@ -6,22 +6,18 @@
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
-    import Socket
     import Stream
 
     extension HTTP.Server.Responder {
-        func stream(
+        func stream<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
             _ chunks: HTTP.Server.Answer.Chunks?,
             after head: [Byte],
             _ delivery: Delivery,
-            during arrival: Arrival
+            during arrival: Arrival<Reader, Writer>
         ) async -> Bool {
             guard var writer = arrival.writer() else { return true }
             guard delivery.content else {
-                do throws(Clock.Interruption<Socket.Failure>) {
-                    try await write(head, to: &writer)
-                } catch {}
-                await writer.close()
+                await end(writer, isWhole: await isWritten(head, to: &writer))
                 await arrival.messages()?.surrender().close()
                 return true
             }
@@ -42,37 +38,37 @@
                 guard !Task.isCancelled, let messages = arrival.messages() else { return }
                 await Self.watch(messages.surrender(), pump)
             }
-            let taken = await Self.deliver(head, delivery, relay, room, pump, writing: &writer, by: self)
-            await writer.close()
+            var (isWhole, isTaken) = (false, true)
+            do throws(Clock.Interruption<Writer.Failure>) {
+                try await deliver(head, delivery, relay, room, pump, writing: &writer)
+                isWhole = !Task.isCancelled
+            } catch {
+                if case .expired = error { isTaken = false }
+            }
+            await end(writer, isWhole: isWhole)
             if let rest = arrival.unfinished() { await linger(rest.surrender()) }
             watcher.cancel()
             await watcher.value
             await arrival.messages()?.surrender().close()
-            return taken
+            return isTaken
         }
 
-        static func deliver(
+        private func deliver<Writer: Stream.Writer & ~Copyable & Sendable>(
             _ head: [Byte],
             _ delivery: Delivery,
             _ relay: AsyncStream<[Byte]>,
             _ room: AsyncStream<Void>.Continuation,
             _ pump: Task<Void, Never>,
-            writing writer: inout Socket.Writer,
-            by responder: Self
-        ) async -> Bool {
+            writing writer: inout Writer
+        ) async throws(Clock.Interruption<Writer.Failure>) {
             defer { pump.cancel() }
-            do throws(Clock.Interruption<Socket.Failure>) {
-                try await responder.write(head, to: &writer)
-                for await chunk in relay {
-                    if !chunk.isEmpty { try await responder.write(delivery.coded ? framed(chunk) : chunk, to: &writer) }
-                    room.yield()
-                }
-                pump.cancel()
-                if delivery.coded { try await responder.write(last, to: &writer) }
-            } catch {
-                if case .expired = error { return false }
+            try await write(head, to: &writer)
+            for await chunk in relay {
+                if !chunk.isEmpty { try await write(delivery.coded ? Self.framed(chunk) : chunk, to: &writer) }
+                room.yield()
             }
-            return true
+            pump.cancel()
+            if delivery.coded { try await write(Self.last, to: &writer) }
         }
 
         static func head(of answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>, _ delivery: Delivery) -> [Byte]? {
@@ -92,10 +88,10 @@
             return bytes(of: head)
         }
 
-        static func watch(_ rest: consuming Stream.Prefixed<Socket.Reader>, _ pump: Task<Void, Never>) async {
+        static func watch<Reader: Stream.Reader & ~Copyable>(_ rest: consuming Stream.Prefixed<Reader>, _ pump: Task<Void, Never>) async where Reader.End == Void {
             var discarded = Stream.Messages(rest, Discard(), limit: Cardinal(UInt(4096)))
             while true {
-                do throws(Stream.Messages<Stream.Prefixed<Socket.Reader>, Discard>.Failure) {
+                do throws(Stream.Messages<Stream.Prefixed<Reader>, Discard>.Failure) {
                     guard try await discarded.next() != nil else { break }
                 } catch {
                     break
@@ -112,6 +108,8 @@
             bytes.append(contentsOf: crlf)
             return bytes
         }
+
+        static let proceed = [Byte](utf8: "HTTP/1.1 100 Continue\r\n\r\n")
 
         static let crlf = [Byte](utf8: "\r\n")
 

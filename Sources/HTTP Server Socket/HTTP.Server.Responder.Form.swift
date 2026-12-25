@@ -6,10 +6,10 @@
 
     extension HTTP.Server.Responder {
         enum Form: Sendable {
-            case whole(@Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> HTTP.Server.Answer)
-            case arriving(@Sendable (IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>) async -> HTTP.Server.Answer)
-            case wholeSwitching(@Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> Reply)
-            case arrivingSwitching(@Sendable (IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>) async -> Reply)
+            case whole(@Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>, Facts) async -> HTTP.Server.Answer)
+            case arriving(@Sendable (IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>, Facts) async -> HTTP.Server.Answer)
+            case wholeSwitching(@Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>, Facts) async -> Reply)
+            case arrivingSwitching(@Sendable (IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>, Facts) async -> Reply)
         }
     }
 #endif

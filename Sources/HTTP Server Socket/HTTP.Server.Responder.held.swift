@@ -6,44 +6,54 @@
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
-    import Socket
     import Stream
 
     extension HTTP.Server.Responder {
-        typealias Messages = Stream.Messages<Socket.Reader, Decoder>
+        typealias Messages<Reader: Stream.Reader & ~Copyable> = Stream.Messages<Reader, Decoder> where Reader.End == Void
 
         static let held = Cardinal(UInt(128 * 1024))
 
-        func converse(_ connection: consuming Socket.Connection, _ id: Int, _ exchanges: Exchanges) async {
-            var line: Line? = Line(
+        func converse<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
+            _ connection: consuming Stream.Duplex<Reader, Writer>,
+            _ below: Below<Reader, Writer>,
+            _ id: Int,
+            _ exchanges: Exchanges
+        ) async where Reader.End == Void, Writer.End == Void {
+            var line: Line<Reader, Writer>? = Line(
                 messages: Messages(connection.reader, Decoder(), limit: Self.held),
                 writer: connection.writer
             )
             var isFirst = true
             while exchanges.idle(id), let open = line.take() {
-                line = await exchange(open, first: isFirst, id, exchanges)
+                line = await exchange(open, below, first: isFirst, id, exchanges)
                 isFirst = false
             }
-            if let left = line.take() { await left.close() }
+            if let left = line.take() { await left.close(by: self) }
         }
 
         static func logged(_ target: IETF.RFC.`9110`.Target) -> Swift.String {
             Swift.String((target.reference ?? "/").prefix { $0 != "?" && $0 != "#" })
         }
 
-        private func exchange(_ line: consuming Line, first: Bool, _ id: Int, _ exchanges: Exchanges) async -> Line? {
+        private func exchange<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
+            _ line: consuming Line<Reader, Writer>,
+            _ below: Below<Reader, Writer>,
+            first: Bool,
+            _ id: Int,
+            _ exchanges: Exchanges
+        ) async -> Line<Reader, Writer>? {
             let head: IETF.RFC.`9112`.Request.Head
             switch await arriving(&line.messages, first: first, on: clock) {
             case .head(let next):
                 guard exchanges.busy(id) else {
-                    await line.close()
+                    await line.close(by: self)
                     return nil
                 }
                 head = next
 
             case .refused(let status):
                 guard exchanges.busy(id) else {
-                    await line.close()
+                    await line.close(by: self)
                     return nil
                 }
                 if status != .requestTimeout { log(.refused(method: "", path: "")) }
@@ -51,7 +61,7 @@
                 return nil
 
             case .gone:
-                await line.close()
+                await line.close(by: self)
                 return nil
             }
             let clock = ContinuousClock()
@@ -62,7 +72,7 @@
             let arrival = Arrival(line, head, limit: limit(type), pause: limits.pause, clock: self.clock)
             if !head.length.hasBody { await arrival.drain() }
             let refusal = Self.refusal(of: head)
-            let reply: Reply? = if let refusal { .answer(.whole(Self.empty(refusal))) } else { await answer(head, arrival) }
+            let reply: Reply? = if let refusal { .answer(.whole(Self.empty(refusal))) } else { await answer(head, arrival, below.facts(head.line.version)) }
             var answered: HTTP.Server.Answer?
             switch reply {
             case .answer(let answer):
@@ -71,9 +81,9 @@
             case .switching(let change):
                 if change.kind.refusal(method: method, headers: Self.headers(of: head)) != nil {
                     answered = .whole(Self.failure)
-                } else if let opening = Self.head(of: change) {
+                } else if let run = below.run(change.run), let opening = Self.head(of: change) {
                     guard await isRead(arrival) else { break }
-                    await hand(change, after: opening, during: arrival, id, exchanges, method: method, target: head.line.target.semantic, since: started)
+                    await hand(change, run, after: opening, during: arrival, id, exchanges, method: method, target: head.line.target.semantic, since: started)
                     return nil
                 } else {
                     log(.refused(method: method.description, path: path))
@@ -119,7 +129,7 @@
             if case .whole(let whole) = answered {
                 outgoing = whole
             } else {
-                log(.cut(method: method.description, path: path, after: deadline))
+                log(.cut(method: method.description, path: path, after: clock.now - started))
             }
             if !Delivery.isCoded(outgoing.status, answering: method, version: head.line.version) {
                 outgoing.headers.remove(.transferEncoding)
@@ -134,7 +144,7 @@
             }
             var written = false
             if let bytes {
-                do throws(Clock.Interruption<Socket.Failure>) {
+                do throws(Clock.Interruption<Writer.Failure>) {
                     try await write(bytes, to: &writer)
                     written = true
                 } catch {
@@ -146,7 +156,7 @@
                 if ended { return Line(messages: messages, writer: writer) }
                 if exchanges.idle(id), await Self.discard(&messages, upTo: Self.rest, pause: limits.pause, clock: self.clock) != nil { return Line(messages: messages, writer: writer) }
             }
-            await writer.close()
+            await end(writer, isWhole: written)
             if written, !ended {
                 await linger(messages.surrender())
             } else {
@@ -155,29 +165,33 @@
             return nil
         }
 
-        private func answer(_ head: IETF.RFC.`9112`.Request.Head, _ arrival: Arrival) async -> Reply? {
+        private func answer<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
+            _ head: IETF.RFC.`9112`.Request.Head,
+            _ arrival: Arrival<Reader, Writer>,
+            _ facts: Facts
+        ) async -> Reply? {
             switch form {
             case .whole(let answer):
                 guard let content = await content(of: arrival) else { return nil }
                 let request = Self.request(head, content.isEmpty ? nil : content)
-                return await timed { .answer(await answer(request)) }
+                return await timed { .answer(await answer(request, facts)) }
 
             case .wholeSwitching(let answer):
                 guard let content = await content(of: arrival) else { return nil }
                 let request = Self.request(head, content.isEmpty ? nil : content)
-                return await timed { await answer(request) }
+                return await timed { await answer(request, facts) }
 
             case .arriving(let answer):
                 let request = Self.request(head, head.length.hasBody ? arrival.body : nil)
-                return await timed { .answer(await answer(request)) }
+                return await timed { .answer(await answer(request, facts)) }
 
             case .arrivingSwitching(let answer):
                 let request = Self.request(head, head.length.hasBody ? arrival.body : nil)
-                return await timed { await answer(request) }
+                return await timed { await answer(request, facts) }
             }
         }
 
-        private func content(of arrival: Arrival) async -> [Byte]? {
+        private func content<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(of arrival: Arrival<Reader, Writer>) async -> [Byte]? {
             var content: [Byte] = []
             do throws(HTTP.Server.Body.Error) {
                 while let piece = try await arrival.next() { content.append(contentsOf: piece) }
@@ -188,9 +202,18 @@
             return content
         }
 
+        func bounded<Value: Sendable, Failure: Swift.Error>(
+            _ work: nonisolated(nonsending) () async throws(Failure) -> Value
+        ) async throws(Clock.Interruption<Failure>) -> Value {
+            guard let deadline else {
+                do throws(Failure) { return try await work() } catch { throw .failed(error) }
+            }
+            return try await clock.within(deadline, work)
+        }
+
         private func timed(_ answer: nonisolated(nonsending) () async -> Reply) async -> Reply? {
             do {
-                return try await clock.within(deadline) { () async throws(CancellationError) -> Reply in
+                return try await bounded { () async throws(CancellationError) -> Reply in
                     let answered = await answer()
                     if Task.isCancelled { throw CancellationError() }
                     return answered

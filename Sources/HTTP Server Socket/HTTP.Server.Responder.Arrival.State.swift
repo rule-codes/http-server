@@ -2,12 +2,12 @@
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
-    import Socket
+    import Stream
 
-    extension HTTP.Server.Responder.Arrival {
+    extension HTTP.Server.Responder.Arrival where Reader: ~Copyable, Writer: ~Copyable {
         struct State: ~Copyable {
-            var messages: HTTP.Server.Responder.Messages?
-            var writer: Socket.Writer?
+            var messages: HTTP.Server.Responder.Messages<Reader>?
+            var writer: Writer?
             var progress = Progress.arriving
             var count = 0
             var over = false

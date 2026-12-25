@@ -38,5 +38,10 @@
         }
     )
 
-    try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0))
+    let host = try IETF.RFC.`3986`.URI.Host("127.0.0.1")
+    if CommandLine.arguments.contains("run") {
+        await (try responder.bind(host: host, port: 0)).run()
+    } else {
+        try await responder.serve(host: host, port: .init(0))
+    }
 #endif

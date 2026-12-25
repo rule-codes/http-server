@@ -38,6 +38,21 @@
             }
             #expect(finished.status == .exited(code: 0))
         }
+
+        @Test
+        func `a listener leaves the signals of its process alone`() async throws {
+            let configuration = Process.Spawn.Configuration(executable: try #require(Self.helper(named: "_Serve Test Process")), arguments: ["run"], stdout: .pipe)
+            let finished = try await Process.Spawn.running(configuration) { child throws in
+                var output = child.output.take()!
+                var said = ""
+                try await Self.read(&output, into: &said, until: "\n")
+                #expect(said.hasPrefix("port "))
+                try child.control.signal(.terminate)
+                try await child.exited()
+                await output.close()
+            }
+            #expect(finished.status == .signaled(signal: ISO.`9945`.Kernel.Signal.Number.terminate.rawValue))
+        }
     }
 
     extension `Signal Tests` {

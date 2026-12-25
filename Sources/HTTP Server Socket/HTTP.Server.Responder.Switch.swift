@@ -11,25 +11,18 @@
 
             let headers: IETF.RFC.`9110`.Message.Headers
 
-            let run: @Sendable (consuming Connection, Stop) async -> Bool
+            let run: Run
 
-            private init<Content, Failure: Swift.Error>(
+            private init<Content>(
                 _ kind: Kind,
                 asked request: IETF.RFC.`9110`.Message.Request<Content>,
                 headers: IETF.RFC.`9110`.Message.Headers,
-                run: @escaping @Sendable (consuming Connection, Stop) async throws(Failure) -> Void
+                run: Run
             ) throws(Refusal) {
                 if let refusal = kind.refusal(method: request.method, headers: request.headers) { throw refusal }
                 self.kind = kind
                 self.headers = headers
-                self.run = { connection, stop in
-                    do throws(Failure) {
-                        try await run(connection, stop)
-                    } catch {
-                        return false
-                    }
-                    return true
-                }
+                self.run = run
             }
         }
     }
@@ -45,7 +38,7 @@
             headers: IETF.RFC.`9110`.Message.Headers = [],
             run: @escaping @Sendable (consuming Connection, Stop) async throws(Failure) -> Void
         ) throws(Refusal) {
-            try self.init(.upgrade(name), asked: request, headers: headers, run: run)
+            try self.init(.upgrade(name), asked: request, headers: headers, run: Self.run(run))
         }
 
         public init<Content, Failure: Swift.Error>(
@@ -53,7 +46,37 @@
             headers: IETF.RFC.`9110`.Message.Headers = [],
             run: @escaping @Sendable (consuming Connection, Stop) async throws(Failure) -> Void
         ) throws(Refusal) {
-            try self.init(.tunnel, asked: request, headers: headers, run: run)
+            try self.init(.tunnel, asked: request, headers: headers, run: Self.run(run))
+        }
+
+        public init<Content>(
+            upgrading request: IETF.RFC.`9110`.Message.Request<Content>,
+            to name: String,
+            headers: IETF.RFC.`9110`.Message.Headers = [],
+            conversation: some Conversation
+        ) throws(Refusal) {
+            try self.init(.upgrade(name), asked: request, headers: headers, run: .any(conversation))
+        }
+
+        public init<Content>(
+            tunnelling request: IETF.RFC.`9110`.Message.Request<Content>,
+            headers: IETF.RFC.`9110`.Message.Headers = [],
+            conversation: some Conversation
+        ) throws(Refusal) {
+            try self.init(.tunnel, asked: request, headers: headers, run: .any(conversation))
+        }
+
+        private static func run<Failure: Swift.Error>(
+            _ run: @escaping @Sendable (consuming Connection, Stop) async throws(Failure) -> Void
+        ) -> Run {
+            .socket { connection, stop in
+                do throws(Failure) {
+                    try await run(connection, stop)
+                } catch {
+                    return false
+                }
+                return true
+            }
         }
     }
 #endif

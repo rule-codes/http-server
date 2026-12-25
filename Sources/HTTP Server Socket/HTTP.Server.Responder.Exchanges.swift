@@ -1,12 +1,19 @@
 #if Socket && !os(Windows)
+    import Clock_Concurrency
     import HTTP
     import HTTP_Server
     import Synchronization
 
     extension HTTP.Server.Responder {
         final class Exchanges: Sendable {
-            // SAFETY: the accept loop, each connection's task and the stop read and change the phases together; a stop must see every task and cancel the idle ones in one step, and no call waits while it holds the lock.
+            // SAFETY: the accept loop, each connection's task, the stop and its timers read and change the phases together; a stop must see every task and cancel the idle ones in one step, and no call waits while it holds the lock.
             let state = Mutex(State())
+
+            let clock: any Clock.`Protocol`<Duration>
+
+            init(on clock: some Clock.`Protocol`<Duration>) {
+                self.clock = clock
+            }
         }
     }
 
@@ -44,51 +51,73 @@
         }
 
         func streaming(_ id: Int) {
-            state.withLock { state in
+            let task = state.withLock { state in
                 state.phases[id] = .streaming
-                if state.stopping { state.tasks[id]?.cancel() }
+                return state.streaming && !state.expired ? nil : state.tasks[id]
             }
+            task?.cancel()
         }
 
         func switched(_ id: Int) -> AsyncStream<Never> {
             let (stop, continuation) = AsyncStream<Never>.makeStream()
-            state.withLock { state in
+            let task = state.withLock { state in
                 state.phases[id] = .switched
                 if state.stopping { continuation.finish() } else { state.stops[id] = continuation }
-                if state.expired { state.tasks[id]?.cancel() }
+                return state.expired ? state.tasks[id] : nil
             }
+            task?.cancel()
             return stop
         }
 
-        func stop(within grace: Duration) async {
-            let tasks = state.withLock { state in
+        func drain(within grace: Duration?) {
+            let idle = state.withLock { state in
                 state.stopping = true
-                for (id, phase) in state.phases where phase == .idle || phase == .streaming {
-                    state.tasks[id]?.cancel()
-                }
+                let idle = state.tasks(in: .idle)
                 for stop in state.stops.values { stop.finish() }
                 state.stops = [:]
-                return Array(state.tasks.values)
+                guard let grace else { return idle }
+                state.timers.append(
+                    Task {
+                        do {
+                            try await self.clock.sleep(for: grace)
+                        } catch {
+                            return
+                        }
+                        self.expire()
+                    }
+                )
+                return idle
             }
-            let late = Task {
-                do {
-                    try await ContinuousClock().sleep(for: grace)
-                } catch {
-                    return
-                }
-                expire()
-            }
-            for task in tasks { await task.value }
-            late.cancel()
-            await late.value
+            for task in idle { task.cancel() }
         }
 
-        private func expire() {
-            state.withLock { state in
+        func stop(within grace: Duration?) {
+            let streaming = state.withLock { state in
+                state.streaming = false
+                return state.tasks(in: .streaming)
+            }
+            for task in streaming { task.cancel() }
+            drain(within: grace)
+        }
+
+        func expire() {
+            let tasks = state.withLock { state in
+                state.stopping = true
                 state.expired = true
-                for (id, phase) in state.phases where phase == .switched {
-                    state.tasks[id]?.cancel()
-                }
+                return Array(state.tasks.values)
+            }
+            for task in tasks { task.cancel() }
+        }
+
+        func ended() async {
+            while let task = state.withLock({ $0.tasks.values.first }) { await task.value }
+            let timers = state.withLock { state in
+                defer { state.timers = [] }
+                return state.timers
+            }
+            for timer in timers {
+                timer.cancel()
+                await timer.value
             }
         }
 

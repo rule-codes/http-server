@@ -6,12 +6,11 @@
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
-    import Socket
     import Stream
     import Synchronization
 
     extension HTTP.Server.Responder {
-        final class Arrival: Sendable {
+        final class Arrival<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>: Sendable where Reader.End == Void, Writer.End == Void {
             // SAFETY: the answer, what it reads and the connection's task take the reader and the writer out and put them back in one step each; no call waits while it holds the lock.
             let state: Mutex<State>
 
@@ -24,7 +23,7 @@
             let clock: any Clock.`Protocol`<Duration>
 
             init(
-                _ line: consuming Line,
+                _ line: consuming Line<Reader, Writer>,
                 _ head: IETF.RFC.`9112`.Request.Head,
                 limit: Int,
                 pause: Duration,
@@ -42,7 +41,7 @@
         }
     }
 
-    extension HTTP.Server.Responder.Arrival {
+    extension HTTP.Server.Responder.Arrival where Reader: ~Copyable, Writer: ~Copyable {
         var body: HTTP.Server.Body {
             HTTP.Server.Body(trailers: { self.trailers }, next: { () async throws(HTTP.Server.Body.Error) in try await self.next() })
         }
@@ -68,8 +67,8 @@
                 throw .broken
             }
             let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
-            do throws(Clock.Interruption<HTTP.Server.Responder.Messages.Failure>) {
-                event = try await clock.within(pause) { () async throws(HTTP.Server.Responder.Messages.Failure) in
+            do throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) {
+                event = try await clock.within(pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
                     try await HTTP.Server.Responder.event(of: &messages)
                 }
             } catch {
@@ -106,21 +105,21 @@
             await give(messages, trailers.map(Progress.ended) ?? (isOver ? .arriving : .broken(nil)))
         }
 
-        func writer() -> Socket.Writer? {
+        func writer() -> Writer? {
             state.withLock { state in
                 state.sealed = state.sealed || state.expects
                 return state.writer.take()
             }
         }
 
-        func messages() -> HTTP.Server.Responder.Messages? {
+        func messages() -> HTTP.Server.Responder.Messages<Reader>? {
             state.withLock { state in
                 state.sealed = true
                 return state.messages.take()
             }
         }
 
-        func unfinished() -> HTTP.Server.Responder.Messages? {
+        func unfinished() -> HTTP.Server.Responder.Messages<Reader>? {
             trailers == nil ? messages() : nil
         }
 
@@ -139,8 +138,8 @@
         }
     }
 
-    extension HTTP.Server.Responder.Arrival {
-        private func take() throws(HTTP.Server.Body.Error) -> HTTP.Server.Responder.Messages? {
+    extension HTTP.Server.Responder.Arrival where Reader: ~Copyable, Writer: ~Copyable {
+        private func take() throws(HTTP.Server.Body.Error) -> HTTP.Server.Responder.Messages<Reader>? {
             try state.withLock { state throws(HTTP.Server.Body.Error) in
                 if state.over { throw .tooLong(limit: limit) }
                 switch state.progress {
@@ -165,12 +164,13 @@
                 return state.writer.take()
             }
             guard var writer = taken else { return false }
-            do throws(Socket.Failure) {
-                try await writer.write(Self.proceed.span)
+            let proceed = HTTP.Server.Responder.proceed
+            do throws(Writer.Failure) {
+                try await writer.write(proceed.span)
             } catch {
                 return false
             }
-            var held: Socket.Writer? = consume writer
+            var held: Writer? = consume writer
             state.withLock { $0.writer = held.take() }
             return true
         }
@@ -183,8 +183,8 @@
             }
         }
 
-        private func give(_ messages: consuming HTTP.Server.Responder.Messages, _ progress: Progress) async {
-            var held: HTTP.Server.Responder.Messages? = consume messages
+        private func give(_ messages: consuming HTTP.Server.Responder.Messages<Reader>, _ progress: Progress) async {
+            var held: HTTP.Server.Responder.Messages<Reader>? = consume messages
             let kept = state.withLock { state in
                 state.progress = progress
                 if case .arriving = progress {} else { state.end.take()?.finish() }
@@ -194,7 +194,5 @@
             }
             if !kept, let left = held.take() { await left.surrender().close() }
         }
-
-        static let proceed = [Byte](utf8: "HTTP/1.1 100 Continue\r\n\r\n")
     }
 #endif

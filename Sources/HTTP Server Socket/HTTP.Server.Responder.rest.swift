@@ -5,7 +5,6 @@
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
-    import Socket
     import Stream
 
     extension HTTP.Server.Responder {
@@ -13,24 +12,26 @@
 
         static let silence: Duration = .seconds(1)
 
-        static func event(of messages: inout Messages) async throws(Messages.Failure) -> IETF.RFC.`9112`.Connection.Server.Decoder.Event? {
+        static func event<Reader: Stream.Reader & ~Copyable>(
+            of messages: inout Messages<Reader>
+        ) async throws(Messages<Reader>.Failure) -> IETF.RFC.`9112`.Connection.Server.Decoder.Event? where Reader.End == Void {
             while let next = try await messages.next() {
                 if case .request(let event) = next { return event }
             }
             return nil
         }
 
-        static func discard(
-            _ messages: inout Messages,
+        static func discard<Reader: Stream.Reader & ~Copyable>(
+            _ messages: inout Messages<Reader>,
             upTo bound: Int,
             pause: Duration,
             clock: some Clock.`Protocol`<Duration>
-        ) async -> IETF.RFC.`9110`.Message.Trailers? {
+        ) async -> IETF.RFC.`9110`.Message.Trailers? where Reader.End == Void {
             var room = bound
             while true {
                 let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
-                do throws(Clock.Interruption<Messages.Failure>) {
-                    event = try await clock.within(pause) { () async throws(Messages.Failure) in try await Self.event(of: &messages) }
+                do throws(Clock.Interruption<Messages<Reader>.Failure>) {
+                    event = try await clock.within(pause) { () async throws(Messages<Reader>.Failure) in try await Self.event(of: &messages) }
                 } catch {
                     return nil
                 }
@@ -48,16 +49,16 @@
             }
         }
 
-        func linger(_ rest: consuming Stream.Prefixed<Socket.Reader>) async {
+        func linger<Reader: Stream.Reader & ~Copyable>(_ rest: consuming Stream.Prefixed<Reader>) async where Reader.End == Void {
             await linger(rest, on: clock)
         }
 
-        private func linger<Clocked: Clock.`Protocol`>(
-            _ rest: consuming Stream.Prefixed<Socket.Reader>,
+        private func linger<Reader: Stream.Reader & ~Copyable, Clocked: Clock.`Protocol`>(
+            _ rest: consuming Stream.Prefixed<Reader>,
             on clock: Clocked
-        ) async where Clocked.Duration == Duration {
+        ) async where Reader.End == Void, Clocked.Duration == Duration {
             var discarded = Stream.Messages(rest, Discard(), limit: Cardinal(UInt(4096)))
-            let end = clock.now.advanced(by: deadline)
+            let end = clock.now.advanced(by: deadline ?? Self.deadline)
             var isSending = true
             while isSending {
                 do {
@@ -71,25 +72,27 @@
             await discarded.surrender().close()
         }
 
-        private static func isSending(_ discarded: inout Stream.Messages<Stream.Prefixed<Socket.Reader>, Discard>) async -> Bool {
-            do throws(Stream.Messages<Stream.Prefixed<Socket.Reader>, Discard>.Failure) {
+        private static func isSending<Reader: Stream.Reader & ~Copyable>(
+            _ discarded: inout Stream.Messages<Stream.Prefixed<Reader>, Discard>
+        ) async -> Bool where Reader.End == Void {
+            do throws(Stream.Messages<Stream.Prefixed<Reader>, Discard>.Failure) {
                 return try await discarded.next() != nil
             } catch {
                 return false
             }
         }
 
-        func arriving<Clocked: Clock.`Protocol`>(
-            _ messages: inout Messages,
+        func arriving<Reader: Stream.Reader & ~Copyable, Clocked: Clock.`Protocol`>(
+            _ messages: inout Messages<Reader>,
             first: Bool,
             on clock: Clocked
-        ) async -> Arriving where Clocked.Duration == Duration {
+        ) async -> Arriving where Reader.End == Void, Clocked.Duration == Duration {
             var end = clock.now.advanced(by: first ? limits.head : limits.silence)
             var isBegun = false
             while true {
                 let event: Decoder.Event?
-                do throws(Clock.Interruption<Messages.Failure>) {
-                    event = try await clock.within(.at(end)) { () async throws(Messages.Failure) in try await messages.next() }
+                do throws(Clock.Interruption<Messages<Reader>.Failure>) {
+                    event = try await clock.within(.at(end)) { () async throws(Messages<Reader>.Failure) in try await messages.next() }
                 } catch {
                     switch error {
                     case .expired:

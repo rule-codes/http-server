@@ -1,10 +1,8 @@
 #if Socket && !os(Windows)
-    import Clock_Concurrency
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
-    import Socket
     import Stream
 
     extension HTTP.Server.Responder {
@@ -14,7 +12,7 @@
             return codings.isEmpty || codings == ["chunked"] ? nil : .notImplemented
         }
 
-        static func refusal(of failure: Messages.Failure) -> IETF.RFC.`9110`.Status? {
+        static func refusal<Reader: Stream.Reader & ~Copyable>(of failure: Messages<Reader>.Failure) -> IETF.RFC.`9110`.Status? where Reader.End == Void {
             switch failure {
             case .below: nil
             case .message(.message(.headSectionTooLong(IETF.RFC.`9112`.Message.Limits.default.startLine))): .uriTooLong
@@ -22,14 +20,15 @@
             }
         }
 
-        func refuse(_ status: IETF.RFC.`9110`.Status, _ messages: consuming Messages, _ writer: consuming Socket.Writer) async {
+        func refuse<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
+            _ status: IETF.RFC.`9110`.Status,
+            _ messages: consuming Messages<Reader>,
+            _ writer: consuming Writer
+        ) async where Reader.End == Void, Writer.End == Void {
             var writer = writer
-            if let bytes = Self.bytes(of: Self.empty(status), answering: .get, closing: true, keeping: false) {
-                do throws(Clock.Interruption<Socket.Failure>) {
-                    try await write(bytes, to: &writer)
-                } catch {}
-            }
-            await writer.close()
+            let bytes = Self.bytes(of: Self.empty(status), answering: .get, closing: true, keeping: false)
+            let isWhole = if let bytes { await isWritten(bytes, to: &writer) } else { false }
+            await end(writer, isWhole: isWhole)
             await linger(messages.surrender())
         }
     }
