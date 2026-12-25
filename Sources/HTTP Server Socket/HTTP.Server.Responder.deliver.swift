@@ -28,7 +28,7 @@
                     var written = written.makeAsyncIterator()
                     for await chunk in chunks {
                         feed.yield(chunk)
-                        guard await written.next() != nil else { break }
+                        _ = await written.next()
                     }
                 }
                 feed.finish()

@@ -255,6 +255,26 @@
             #expect(!received.contains("0\r\n\r\n"))
         }
 
+        @Test
+        func `a reader that leaves while a chunk is being written ends the stream`() async throws {
+            let ended = Async.Gate()
+            let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
+            feed.onTermination = { _ in ended.open() }
+            let responder = HTTP.Server.Responder(
+                log: { _ in },
+                answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) }
+            )
+            var served = Served(by: responder, capacity: 1_024)
+            try await served.send(Self.get)
+            _ = try await served.read(until: "\r\n\r\n")
+            feed.yield([Byte](repeating: Byte(bitPattern: 0), count: 4_096))
+            _ = try await served.read(until: "1000\r\n")
+            try await served.client.writer.finish()
+            await ended.wait()
+            served.task.cancel()
+            await served.task.value
+        }
+
         static func port(_ address: Socket.Address?) -> Int? {
             guard case .ipv4(let address) = address else { return nil }
             return Int(address.port.rawValue)

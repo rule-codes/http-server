@@ -1,6 +1,7 @@
 #if Socket && !os(Windows)
     import Async_Shutdown
     import Byte
+    import Cardinal
     import HTTP
     import HTTP_Server
     import HTTP_Server_Socket
@@ -22,9 +23,10 @@
             by responder: HTTP.Server.Responder,
             peer: Socket.Address? = nil,
             local: Socket.Address? = nil,
-            below: some Sendable = ()
+            below: some Sendable = (),
+            capacity: Cardinal = 65_536
         ) {
-            let ends = Stream.Memory.pair(capacity: 65_536)
+            let ends = Stream.Memory.pair(capacity: capacity)
             let server = Ownership.Latch(ends.second)
             let shutdown = Async.Shutdown()
             self.client = ends.first
