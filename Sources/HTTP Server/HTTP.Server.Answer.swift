@@ -8,7 +8,3 @@ extension HTTP.Server {
         case streamed(IETF.RFC.`9110`.Message.Response<Chunks>)
     }
 }
-
-extension HTTP.Server.Answer {
-    public typealias Chunks = any AsyncSequence<[Byte], Never> & Sendable
-}

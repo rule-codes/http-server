@@ -97,13 +97,23 @@
             if arrival.isBroken { answered = nil }
             if case .streamed(let streamed) = answered {
                 let delivery = Delivery(of: streamed.status, answering: method, version: head.line.version)
-                if let head = Self.head(of: streamed, delivery) {
+                let connection = arrival.connection
+                let (closing, keeping) = connection.map { Self.persistence(of: head, $0.server) } ?? (true, false)
+                let tunnel = method == .connect && streamed.status.isSuccessful
+                let ending =
+                    closing || tunnel || refusal != nil || exchanges.stopping || !(arrival.trailers != nil || arrival.isRestSmall(within: Self.rest))
+                    || (delivery.content && connection?.buffered == true)
+                if let framing = Self.head(of: streamed, delivery, closing: ending, keeping: keeping && !ending) {
                     log(.answered(method: method.description, path: path, status: streamed.status.code, after: clock.now - started))
                     exchanges.streaming(id)
-                    if !(await stream(streamed.content, after: head, delivery, during: arrival)) {
-                        log(.cut(method: method.description, path: path, after: limits.write))
-                    }
-                    return nil
+                    return await stream(
+                        streamed.content,
+                        after: framing,
+                        delivery,
+                        during: arrival,
+                        keeping: !framing.ending,
+                        Streaming(method: method, target: head.line.target.semantic, started: started)
+                    )
                 }
                 log(.refused(method: method.description, path: path))
                 answered = .whole(Self.failure)

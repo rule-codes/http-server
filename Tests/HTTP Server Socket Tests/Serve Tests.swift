@@ -109,7 +109,7 @@
             defer { server.cancel() }
             let port = try await events.port()
             let socket = try #require(Client(port: port))
-            socket.send("HEAD /events HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            socket.send("HEAD /events HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             let answer = await socket.read(until: "data: one")
             socket.close()
             #expect(answer.hasPrefix("HTTP/1.1 200"))

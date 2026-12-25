@@ -130,6 +130,32 @@
             }
         }
 
+        var connection: (server: IETF.RFC.`9112`.Connection.Server, buffered: Bool)? {
+            state.withLock { state in
+                guard let messages = state.messages.take() else { return nil }
+                let found = (server: messages.decoder.requests.connection, buffered: messages.buffered > .zero)
+                state.messages = consume messages
+                return found
+            }
+        }
+
+        var isAnswered: Bool { state.withLock { $0.answered } }
+
+        var isAbandoned: Bool { state.withLock { $0.abandoned } }
+
+        func answer() {
+            state.withLock { $0.answered = true }
+        }
+
+        func abandon() {
+            state.withLock { $0.abandoned = true }
+        }
+
+        func restore(_ messages: consuming HTTP.Server.Responder.Messages<Reader>) {
+            var held: HTTP.Server.Responder.Messages<Reader>? = consume messages
+            state.withLock { $0.messages = held.take() }
+        }
+
         func writer() -> Writer? {
             state.withLock { state in
                 state.sealed = state.sealed || state.expects

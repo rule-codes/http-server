@@ -15,6 +15,8 @@
             var expects: Bool
             var sealed = false
             var end: AsyncStream<Never>.Continuation?
+            var answered = false
+            var abandoned = false
         }
     }
 #endif

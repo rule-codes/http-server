@@ -180,7 +180,7 @@
         @Test(
             arguments: [
                 ("GET / HTTP/1.0\r\n\r\n", 200),
-                ("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", 204),
+                ("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", 204),
                 ("CONNECT localhost:80 HTTP/1.1\r\nHost: localhost\r\n\r\n", 200),
             ]
         )
