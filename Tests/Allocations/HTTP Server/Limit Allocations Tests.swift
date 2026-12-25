@@ -118,5 +118,17 @@
                 Benchmark.consume(canonical.answer(request))
             }
         }
+
+        @Test
+        func `a place of a request reads its host`() {
+            let request = IETF.RFC.`9110`.Message.Request<Int>(
+                method: .get,
+                target: IETF.RFC.`9110`.Target(unchecked: "/a"),
+                headers: [IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: "www.a"))]
+            )
+            Self.record("HTTP.Server.Place.init(_:domain:first:)", expected: 1) {
+                Benchmark.consume(HTTP.Server.Place(request, domain: .root))
+            }
+        }
     }
 #endif
