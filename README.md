@@ -53,13 +53,10 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `HTTP.Server.Body.Iterator` (struct)
 - `HTTP.Server.Canonical` (struct)
 - `HTTP.Server.Delivery` (enum)
-- `HTTP.Server.Event` (enum)
 - `HTTP.Server.Fingerprint` (struct)
 - `HTTP.Server.Health` (struct)
 - `HTTP.Server.Origin` (enum)
-- `HTTP.Server.Place` (enum)
 - `HTTP.Server.Probe` (struct)
-- `HTTP.Server.Redaction` (struct)
 - `HTTP.Server.Security` (struct)
 
 ### HTTP_Server_Command
@@ -76,6 +73,8 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 ### HTTP_Server_Socket
 
+- `HTTP.Server.Event` (enum)
+- `HTTP.Server.Redaction` (struct)
 - `HTTP.Server.Responder` (struct)
 - `HTTP.Server.Responder.Error` (enum)
 - `HTTP.Server.Responder.Limits` (struct)
