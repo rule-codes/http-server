@@ -36,3 +36,29 @@ jobs:
         git -C /tmp/slowhttptest checkout -q 868f0b31353293b2360e6b3e7728d65fa58d9528 &&
         (cd /tmp/slowhttptest && ./configure -q && make -s ACLOCAL=true AUTOMAKE=true AUTOCONF=true AUTOHEADER=true) &&
         SLOWHTTPTEST=/tmp/slowhttptest/src/slowhttptest swift test --enable-all-traits --filter slowhttptest
+
+  # HTTP Garden (https://github.com/narfindustries/http-garden, GPL 3.0, at one commit; its inputs are read from the
+  # clone on the runner, so none of it is in the package): our server and four reference servers at recorded images
+  # read the same streams, and every difference is on the reviewed list in "HTTP Garden Differences.swift".
+  garden:
+    if: ${{ !github.event.repository.private }}
+    name: HTTP Garden
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Take rule
+        uses: rule-codes/.github/.github/actions/rule@main
+        with:
+          into: ""
+      - name: Take the Garden
+        run: |
+          git clone -q https://github.com/narfindustries/http-garden "$RUNNER_TEMP/garden"
+          git -C "$RUNNER_TEMP/garden" checkout -q b417e806c1b15e8ea0b9312f81a91fbdcbc7a83e
+      - name: Start the reference servers
+        run: sh "Tests/Fixtures/HTTP Garden/references.sh"
+      - name: Read the Garden's inputs
+        run: |
+          docker run --rm --network host -v "$PWD:/w" -w /w -v "$RUNNER_TEMP/rule:/rule:ro" \
+            -v "$RUNNER_TEMP/garden:/garden:ro" -e HTTP_GARDEN=/garden mirror.gcr.io/library/swift:6.4 \
+            bash -c 'export PATH=/rule:$PATH && rule codes libraries && set -o pipefail && swift test --enable-all-traits --filter "HTTP Garden" | tee /tmp/garden.log && grep -q "^HTTP Garden: inputs" /tmp/garden.log'
