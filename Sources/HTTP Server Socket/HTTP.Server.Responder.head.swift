@@ -33,21 +33,17 @@
             for field in change.kind.fields { headers.append(field) }
             let status = change.kind.status
             let response = IETF.RFC.`9110`.Message.Response<[Byte]>(status: status, headers: headers)
-            let head = IETF.RFC.`9112`.Response.Head(
-                line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: response.status, reason: response.reason),
-                headers: headers
+            return bytes(
+                of: IETF.RFC.`9112`.Response.Head(
+                    line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: response.status, reason: response.reason),
+                    headers: headers
+                )
             )
-            var bytes: [Byte] = []
-            do throws(IETF.RFC.`9112`.Response.Head.Error) {
-                try IETF.RFC.`9112`.Response.Head.Coder<ArraySlice<Byte>, [Byte]>().serialize(head, into: &bytes)
-            } catch {
-                return nil
-            }
-            return bytes
         }
 
         func hand(
             _ change: Switch,
+            after head: [Byte],
             during arrival: Arrival,
             _ id: Int,
             _ exchanges: Exchanges,
@@ -63,12 +59,6 @@
                 return
             }
             let clock = ContinuousClock()
-            guard let head = Self.head(of: change) else {
-                log(.cut(method: method, path: path, after: clock.now - started))
-                await writer.close()
-                await messages.surrender().close()
-                return
-            }
             do throws(Socket.Failure) {
                 try await writer.write(head.span)
             } catch {

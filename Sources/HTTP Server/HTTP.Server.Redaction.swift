@@ -28,6 +28,7 @@ extension HTTP.Server.Redaction {
         switch event {
         case .answered(let method, let path, let status, let after): .answered(method: method, path: redacted(path), status: status, after: after)
         case .cut(let method, let path, let after): .cut(method: method, path: redacted(path), after: after)
+        case .refused(let method, let path): .refused(method: method, path: redacted(path))
         case .started, .stopped: event
         }
     }

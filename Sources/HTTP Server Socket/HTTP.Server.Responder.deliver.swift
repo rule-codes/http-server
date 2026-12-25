@@ -10,35 +10,15 @@
 
     extension HTTP.Server.Responder {
         func stream(
-            _ answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>,
+            _ chunks: HTTP.Server.Answer.Chunks?,
+            after head: [Byte],
             answering method: IETF.RFC.`9110`.Method,
             during arrival: Arrival
         ) async {
             guard var writer = arrival.writer() else { return }
-            var headers = answer.headers
-            if headers[.cacheControl].isEmpty { headers.append(Self.unstored) }
-            headers.remove(Self.buffering.name)
-            headers.append(Self.buffering)
-            headers.remove(.contentLength)
-            headers.remove(.transferEncoding)
-            headers.append(Self.chunked)
-            headers.append(Self.close)
-            let head = IETF.RFC.`9112`.Response.Head(
-                line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: answer.status, reason: answer.reason),
-                headers: headers,
-                length: .chunked
-            )
-            var bytes: [Byte] = []
-            do throws(IETF.RFC.`9112`.Response.Head.Error) {
-                try IETF.RFC.`9112`.Response.Head.Coder<ArraySlice<Byte>, [Byte]>().serialize(head, into: &bytes)
-            } catch {
-                await writer.close()
-                await arrival.messages()?.surrender().close()
-                return
-            }
             guard method != .head else {
                 do throws(Socket.Failure) {
-                    try await writer.write(bytes.span)
+                    try await writer.write(head.span)
                 } catch {}
                 await writer.close()
                 await arrival.messages()?.surrender().close()
@@ -46,7 +26,6 @@
             }
             let (relay, feed) = AsyncStream<[Byte]>.makeStream()
             let (written, room) = AsyncStream<Void>.makeStream()
-            let chunks = answer.content
             let pump = Task {
                 if let chunks {
                     var written = written.makeAsyncIterator()
@@ -62,7 +41,7 @@
                 guard !Task.isCancelled, let messages = arrival.messages() else { return }
                 await Self.watch(messages.surrender(), pump)
             }
-            await Self.deliver(bytes, relay, room, pump, writing: &writer)
+            await Self.deliver(head, relay, room, pump, writing: &writer)
             await writer.close()
             if let rest = arrival.unfinished() { await linger(rest) }
             watcher.cancel()
@@ -87,6 +66,23 @@
                 pump.cancel()
                 try await writer.write(last.span)
             } catch {}
+        }
+
+        static func head(of answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>) -> [Byte]? {
+            var headers = answer.headers
+            if headers[.cacheControl].isEmpty { headers.append(unstored) }
+            headers.remove(buffering.name)
+            headers.append(buffering)
+            headers.remove(.contentLength)
+            headers.remove(.transferEncoding)
+            headers.append(chunked)
+            headers.append(close)
+            let head = IETF.RFC.`9112`.Response.Head(
+                line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: answer.status, reason: answer.reason),
+                headers: headers,
+                length: .chunked
+            )
+            return bytes(of: head)
         }
 
         static func watch(_ rest: consuming Stream.Prefixed<Socket.Reader>, _ pump: Task<Void, Never>) async {
