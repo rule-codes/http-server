@@ -1,0 +1,7 @@
+# Reports of the thread sanitizer that are wrong, each named with its reason. A report is wrong only where the code
+# is right; a race is repaired in its own package.
+
+# The sanitizer does not see Synchronization.Mutex on Linux (rule-codes/toolchain-issues#143): two accesses that are
+# both inside withLock are reported. The pattern is the mangled end of a closure that does not escape and returns
+# `sending`, which is what withLock takes. It also hides a race between a locked access and one without the lock.
+race:YTXEfU
