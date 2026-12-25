@@ -38,7 +38,12 @@
                 }
                 head = next
             } catch {
-                await line.close()
+                if let status = Self.refusal(of: error), exchanges.busy(id) {
+                    log(.refused(method: "", path: ""))
+                    await refuse(status, line.messages, line.writer)
+                } else {
+                    await line.close()
+                }
                 return nil
             }
             let clock = ContinuousClock()
@@ -48,8 +53,8 @@
             let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
             let arrival = Arrival(line, head, limit: limit(type))
             if !head.length.hasBody { await arrival.drain() }
-            let refused = !Self.hasAcceptableHost(head)
-            let reply = refused ? .answer(.whole(IETF.RFC.`9110`.Message.Response(status: .badRequest, headers: [Self.unstored]))) : await answer(head, arrival)
+            let refusal = Self.refusal(of: head)
+            let reply: Reply? = if let refusal { .answer(.whole(Self.empty(refusal))) } else { await answer(head, arrival) }
             var answered: HTTP.Server.Answer?
             switch reply {
             case .answer(let answer):
@@ -73,29 +78,44 @@
             if arrival.isOver { answered = .whole(IETF.RFC.`9110`.Message.Response(status: .contentTooLarge)) }
             if arrival.isBroken { answered = nil }
             if case .streamed(let streamed) = answered {
-                if let head = Self.head(of: streamed) {
+                let delivery = Delivery(of: streamed.status, answering: method, version: head.line.version)
+                if let head = Self.head(of: streamed, delivery) {
                     log(.answered(method: method.description, path: path, status: streamed.status.code, after: clock.now - started))
                     exchanges.streaming(id)
-                    await stream(streamed.content, after: head, answering: method, during: arrival)
+                    await stream(streamed.content, after: head, delivery, during: arrival)
                     return nil
                 }
                 log(.refused(method: method.description, path: path))
                 answered = .whole(Self.failure)
             }
             guard var writer = arrival.writer() else { return nil }
-            guard var messages = arrival.messages(), !arrival.isBroken else {
+            guard var messages = arrival.messages() else {
                 await writer.close()
+                return nil
+            }
+            if let status = arrival.refusal {
+                log(.answered(method: method.description, path: path, status: status.code, after: clock.now - started))
+                await refuse(status, messages, writer)
+                return nil
+            }
+            guard !arrival.isBroken else {
+                await writer.close()
+                await messages.surrender().close()
                 return nil
             }
             let ended = arrival.trailers != nil
             let (closing, keeping) = Self.persistence(of: head, messages.decoder.connection)
-            let ending = closing || refused || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
             var outgoing = Self.unavailable
             if case .whole(let whole) = answered {
                 outgoing = whole
             } else {
                 log(.cut(method: method.description, path: path, after: deadline))
             }
+            if !Delivery.isCoded(outgoing.status, answering: method, version: head.line.version) {
+                outgoing.headers.remove(.transferEncoding)
+            }
+            let uncounted = Self.tokens(outgoing.headers[.transferEncoding]).last.map { $0 != "chunked" } ?? false
+            let ending = closing || refusal != nil || uncounted || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
             var bytes = Self.bytes(of: outgoing, answering: method, closing: ending, keeping: keeping && !ending)
             if bytes == nil {
                 log(.refused(method: method.description, path: path))
@@ -110,7 +130,7 @@
             }
             await writer.close()
             if written, !ended {
-                await linger(messages)
+                await linger(messages.surrender())
             } else {
                 await messages.surrender().close()
             }
@@ -175,6 +195,10 @@
 
         static func headers(of head: IETF.RFC.`9112`.Request.Head) -> IETF.RFC.`9110`.Message.Headers {
             var headers = head.headers
+            if let host = host(of: head.line.target) {
+                headers.remove(.host)
+                headers.append(IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: host)))
+            }
             if head.line.version < IETF.RFC.`9112`.Version.value { headers.remove(.upgrade) }
             return headers
         }
@@ -199,9 +223,13 @@
 
         static let keepAlive = IETF.RFC.`9110`.Field(name: .connection, value: IETF.RFC.`9110`.Field.Value(unchecked: "keep-alive"))
 
-        static let failure = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .internalServerError, headers: [unstored])
+        static func empty(_ status: IETF.RFC.`9110`.Status) -> IETF.RFC.`9110`.Message.Response<[Byte]> {
+            IETF.RFC.`9110`.Message.Response(status: status, headers: [unstored])
+        }
 
-        static let unavailable = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .serviceUnavailable, headers: [unstored])
+        static let failure = empty(.internalServerError)
+
+        static let unavailable = empty(.serviceUnavailable)
 
         static func bytes(of head: IETF.RFC.`9112`.Response.Head) -> [Byte]? {
             var bytes: [Byte] = []

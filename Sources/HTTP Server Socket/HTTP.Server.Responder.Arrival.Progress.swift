@@ -7,7 +7,7 @@
         enum Progress {
             case arriving
             case ended(IETF.RFC.`9110`.Message.Trailers)
-            case broken
+            case broken(IETF.RFC.`9110`.Status?)
         }
     }
 #endif

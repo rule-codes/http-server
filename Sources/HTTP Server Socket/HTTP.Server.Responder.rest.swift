@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Cardinal
     import Clock_Concurrency
     import HTTP
     import HTTP_Server
@@ -35,25 +36,26 @@
             }
         }
 
-        func linger(_ messages: consuming Messages) async {
+        func linger(_ rest: consuming Stream.Prefixed<Socket.Reader>) async {
+            var discarded = Stream.Messages(rest, Discard(), limit: Cardinal(UInt(4096)))
             let clock = ContinuousClock()
             let end = clock.now.advanced(by: deadline)
             var isSending = true
             while isSending {
                 do {
                     isSending = try await clock.within(.at(min(end, clock.now.advanced(by: Self.silence)))) { () async throws(Never) in
-                        await Self.isSending(&messages)
+                        await Self.isSending(&discarded)
                     }
                 } catch {
                     isSending = false
                 }
             }
-            await messages.surrender().close()
+            await discarded.surrender().close()
         }
 
-        private static func isSending(_ messages: inout Messages) async -> Bool {
-            do throws(Messages.Failure) {
-                return if case .body = try await messages.next() { true } else { false }
+        private static func isSending(_ discarded: inout Stream.Messages<Stream.Prefixed<Socket.Reader>, Discard>) async -> Bool {
+            do throws(Stream.Messages<Stream.Prefixed<Socket.Reader>, Discard>.Failure) {
+                return try await discarded.next() != nil
             } catch {
                 return false
             }

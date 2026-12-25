@@ -12,11 +12,11 @@
         func stream(
             _ chunks: HTTP.Server.Answer.Chunks?,
             after head: [Byte],
-            answering method: IETF.RFC.`9110`.Method,
+            _ delivery: Delivery,
             during arrival: Arrival
         ) async {
             guard var writer = arrival.writer() else { return }
-            guard method != .head else {
+            guard delivery.content else {
                 do throws(Socket.Failure) {
                     try await writer.write(head.span)
                 } catch {}
@@ -41,9 +41,9 @@
                 guard !Task.isCancelled, let messages = arrival.messages() else { return }
                 await Self.watch(messages.surrender(), pump)
             }
-            await Self.deliver(head, relay, room, pump, writing: &writer)
+            await Self.deliver(head, delivery, relay, room, pump, writing: &writer)
             await writer.close()
-            if let rest = arrival.unfinished() { await linger(rest) }
+            if let rest = arrival.unfinished() { await linger(rest.surrender()) }
             watcher.cancel()
             await watcher.value
             await arrival.messages()?.surrender().close()
@@ -51,6 +51,7 @@
 
         static func deliver(
             _ head: [Byte],
+            _ delivery: Delivery,
             _ relay: AsyncStream<[Byte]>,
             _ room: AsyncStream<Void>.Continuation,
             _ pump: Task<Void, Never>,
@@ -60,27 +61,27 @@
             do throws(Socket.Failure) {
                 try await writer.write(head.span)
                 for await chunk in relay {
-                    if !chunk.isEmpty { try await writer.write(framed(chunk).span) }
+                    if !chunk.isEmpty { try await writer.write((delivery.coded ? framed(chunk) : chunk).span) }
                     room.yield()
                 }
                 pump.cancel()
-                try await writer.write(last.span)
+                if delivery.coded { try await writer.write(last.span) }
             } catch {}
         }
 
-        static func head(of answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>) -> [Byte]? {
+        static func head(of answer: IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>, _ delivery: Delivery) -> [Byte]? {
             var headers = answer.headers
             if headers[.cacheControl].isEmpty { headers.append(unstored) }
             headers.remove(buffering.name)
             headers.append(buffering)
             headers.remove(.contentLength)
             headers.remove(.transferEncoding)
-            headers.append(chunked)
+            if delivery.coded { headers.append(chunked) }
             headers.append(close)
             let head = IETF.RFC.`9112`.Response.Head(
                 line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: answer.status, reason: answer.reason),
                 headers: headers,
-                length: .chunked
+                length: delivery.coded ? .chunked : .untilClose
             )
             return bytes(of: head)
         }

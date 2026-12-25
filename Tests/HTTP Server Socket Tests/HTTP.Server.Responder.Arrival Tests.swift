@@ -164,7 +164,7 @@
         }
 
         @Test
-        func `a sender that breaks off fails the body and gets no answer`() async throws {
+        func `a sender that breaks off fails the body and gets 400`() async throws {
             // SAFETY: the function writes it once and the test reads it after; the lock is held for one step.
             let failure = Mutex<HTTP.Server.Body.Error?>(nil)
             let failed = Async.Gate()
@@ -183,16 +183,18 @@
                 _ = shutdown(client.descriptor, Int32(SHUT_WR))
                 await failed.wait()
                 #expect(failure.withLock { $0 } == .broken)
-                #expect(await client.read(until: "late.").isEmpty)
-                #expect(!events.all.contains { if case .answered = $0 { true } else { false } })
+                let refused = await client.read(until: "\r\n\r\n")
+                #expect(refused.hasPrefix("HTTP/1.1 400 "))
+                #expect(!refused.contains("late."))
+                #expect(events.all.contains { if case .answered("POST", "/a", 400, _) = $0 { true } else { false } })
             }
         }
 
         @Test
-        func `a chunk that is malformed fails the body and gets no answer`() async throws {
+        func `a chunk that is malformed fails the body and gets 400`() async throws {
             try await Self.serving(Self.collected) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n")
-                #expect(await client.read(until: ".").isEmpty)
+                #expect(await client.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 400 "))
             }
         }
 

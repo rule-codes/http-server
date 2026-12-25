@@ -10,7 +10,7 @@
 
     extension HTTP.Server.Responder.Discard: Stream.Decoder {
         mutating func decode(_ input: Span<Byte>) throws(Never) -> sending Stream.Decoded<Void> {
-            input.isEmpty ? .more(consumed: 0) : .skipped(consumed: input.count)
+            input.isEmpty ? .more(consumed: 0) : .message((), consumed: input.count)
         }
 
         mutating func end(_ rest: Span<Byte>) throws(Never) -> sending Void? {

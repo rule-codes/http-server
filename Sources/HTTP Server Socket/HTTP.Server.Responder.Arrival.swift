@@ -44,10 +44,14 @@
             state.withLock { if case .broken = $0.progress { true } else { false } }
         }
 
+        var refusal: IETF.RFC.`9110`.Status? {
+            state.withLock { if case .broken(let status) = $0.progress { status } else { nil } }
+        }
+
         func next() async throws(HTTP.Server.Body.Error) -> [Byte]? {
             guard var messages = try take() else { return nil }
             guard await invite() else {
-                await give(messages, .broken)
+                await give(messages, .broken(nil))
                 throw .broken
             }
             let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
@@ -55,7 +59,7 @@
                 event = try await messages.next()
             } catch {
                 let cancelled = Task.isCancelled
-                await give(messages, cancelled ? .arriving : .broken)
+                await give(messages, cancelled ? .arriving : .broken(HTTP.Server.Responder.refusal(of: error)))
                 throw cancelled ? .cancelled : .broken
             }
             switch event {
@@ -70,7 +74,7 @@
                 return nil
 
             case .head, nil:
-                await give(messages, .broken)
+                await give(messages, .broken(nil))
                 throw .broken
             }
         }
@@ -78,7 +82,7 @@
         func drain() async {
             guard var messages = state.withLock({ $0.expects ? nil : $0.messages.take() }) else { return }
             let trailers = await HTTP.Server.Responder.discard(&messages, upTo: .max)
-            await give(messages, trailers.map(Progress.ended) ?? .broken)
+            await give(messages, trailers.map(Progress.ended) ?? .broken(nil))
         }
 
         func writer() -> Socket.Writer? {

@@ -34,6 +34,10 @@
             _ = bytes.withUnsafeBytes { unsafe write(descriptor, $0.baseAddress, $0.count) }
         }
 
+        func finish() {
+            _ = shutdown(descriptor, Int32(SHUT_WR))
+        }
+
         func read(until marker: String) async -> String {
             var received: [UInt8] = []
             var buffer = [UInt8](repeating: 0, count: 4096)
