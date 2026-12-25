@@ -30,6 +30,13 @@ import Testing
         #expect(body.trailers?.count == 1)
     }
 
+    @Test
+    func `a body that states no trailers has none once it is read`() async throws {
+        let body = HTTP.Server.Body(next: { () async throws(HTTP.Server.Body.Error) in nil })
+        for try await _ in body {}
+        #expect(body.trailers == nil)
+    }
+
     @Test(arguments: [.tooLong(limit: 3), .broken, .cancelled, .closed] as [HTTP.Server.Body.Error])
     func `a body that fails throws its error after the pieces before it`(failure: HTTP.Server.Body.Error) async throws {
         var iterator = Self.body(["one"], then: failure).makeAsyncIterator()

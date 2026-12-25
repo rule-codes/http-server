@@ -16,3 +16,6 @@ extension HTTP.Server.Body.Iterator: AsyncIteratorProtocol {
         try await body.read()
     }
 }
+
+@available(*, unavailable, message: "An iterator reads in the task that made it; send its body instead.")
+extension HTTP.Server.Body.Iterator: Sendable {}
