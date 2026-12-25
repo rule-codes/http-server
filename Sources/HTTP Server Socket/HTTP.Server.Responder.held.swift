@@ -48,7 +48,8 @@
             let type = head.headers[.contentType].first.flatMap { IETF.RFC.`9110`.MediaType(parsing: $0.text) }
             let arrival = Arrival(line, head, limit: limit(type))
             if !head.length.hasBody { await arrival.drain() }
-            let reply = await answer(head, arrival)
+            let refused = !Self.hasAcceptableHost(head)
+            let reply = refused ? .answer(.whole(IETF.RFC.`9110`.Message.Response(status: .badRequest, headers: [Self.unstored]))) : await answer(head, arrival)
             var answered: HTTP.Server.Answer?
             switch reply {
             case .answer(let answer):
@@ -88,7 +89,7 @@
             }
             let ended = arrival.trailers != nil
             let (closing, keeping) = Self.persistence(of: head, messages.decoder.connection)
-            let ending = closing || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
+            let ending = closing || refused || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
             var outgoing = Self.unavailable
             if case .whole(let whole) = answered {
                 outgoing = whole

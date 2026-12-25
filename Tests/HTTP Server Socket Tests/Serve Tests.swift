@@ -105,6 +105,47 @@
             #expect(!answer.contains("data: one"))
         }
 
+        @Test(
+            arguments: [
+                ("GET / HTTP/1.1\r\n", 400),
+                ("GET / HTTP/1.1\r\nHost: localhost\r\nHost: localhost\r\n", 400),
+                ("GET / HTTP/1.1\r\nHost: localhost\r\nHost: example.com\r\n", 400),
+                ("GET / HTTP/1.0\r\nHost: localhost\r\nHost: example.com\r\n", 400),
+                ("GET / HTTP/1.1\r\nHost: user@localhost\r\n", 400),
+                ("GET / HTTP/1.1\r\nHost: local host\r\n", 400),
+                ("GET / HTTP/1.1\r\nHost: localhost:http\r\n", 400),
+                ("POST / HTTP/1.1\r\nContent-Length: 4\r\n", 400),
+                ("GET / HTTP/1.1\r\nHost:\r\n", 200),
+                ("GET / HTTP/1.1\r\nHost: [::1]:8080\r\n", 200),
+                ("GET / HTTP/1.0\r\n", 200),
+            ]
+        )
+        func `a request is refused with 400 and closed unless its Host field is one that the protocol allows`(head: String, status: Int) async throws {
+            let events = Events()
+            let reached = Async.Gate()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { _ in
+                    reached.open()
+                    return plain("reached")
+                }
+            )
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let socket = try #require(Client(port: port))
+            socket.send(head + "\r\n" + (head.hasPrefix("POST") ? "body" : ""))
+            let answer = await socket.read(until: status == 200 ? "reached" : "\r\n\r\n")
+            #expect(answer.hasPrefix("HTTP/1.1 \(status)"))
+            #expect(reached.isOpen == (status == 200))
+            if status == 400 {
+                #expect(answer.lowercased().contains("connection: close"))
+                #expect(await socket.ended(within: .seconds(5)))
+            }
+            socket.close()
+        }
+
         @Test
         func `an HTTP/1.0 request without keep-alive gets Connection close and then the end of the connection`() async throws {
             let events = Events()
