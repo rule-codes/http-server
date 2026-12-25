@@ -10,7 +10,7 @@
     extension HTTP.Server.Responder {
         static let rest = 64 * 1024
 
-        static let linger: Duration = .seconds(1)
+        static let silence: Duration = .seconds(1)
 
         static func discard(_ messages: inout Messages, upTo bound: Int) async -> IETF.RFC.`9110`.Message.Trailers? {
             var room = bound
@@ -35,13 +35,28 @@
             }
         }
 
-        static func linger(_ messages: consuming Messages) async {
-            do {
-                _ = try await ContinuousClock().within(linger) { () async throws(Never) in
-                    await discard(&messages, upTo: .max)
+        func linger(_ messages: consuming Messages) async {
+            let clock = ContinuousClock()
+            let end = clock.now.advanced(by: deadline)
+            var isSending = true
+            while isSending {
+                do {
+                    isSending = try await clock.within(.at(min(end, clock.now.advanced(by: Self.silence)))) { () async throws(Never) in
+                        await Self.isSending(&messages)
+                    }
+                } catch {
+                    isSending = false
                 }
-            } catch {}
+            }
             await messages.surrender().close()
+        }
+
+        private static func isSending(_ messages: inout Messages) async -> Bool {
+            do throws(Messages.Failure) {
+                return if case .body = try await messages.next() { true } else { false }
+            } catch {
+                return false
+            }
         }
     }
 #endif

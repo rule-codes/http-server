@@ -92,7 +92,7 @@
             }
             await writer.close()
             if written, !ended {
-                await Self.linger(messages)
+                await linger(messages)
             } else {
                 await messages.surrender().close()
             }

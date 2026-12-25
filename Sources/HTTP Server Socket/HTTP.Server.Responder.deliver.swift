@@ -64,7 +64,7 @@
             }
             await Self.deliver(bytes, relay, room, pump, writing: &writer)
             await writer.close()
-            if let rest = arrival.unfinished() { await Self.linger(rest) }
+            if let rest = arrival.unfinished() { await linger(rest) }
             watcher.cancel()
             await watcher.value
             await arrival.messages()?.surrender().close()

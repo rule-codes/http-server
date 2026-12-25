@@ -271,6 +271,38 @@
         }
 
         @Test
+        func `a client that sends for longer than the allowed silence after an early answer is not cut off`() async throws {
+            let size = 32 << 20
+            let answer: @Sendable (Request) async -> HTTP.Server.Answer = { _ in .whole(plain("early.")) }
+            try await Self.serving(limit: size, answer) { client in
+                client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\n")
+                let piece = [UInt8](repeating: 0x61, count: 1024)
+                for _ in 0..<20 {
+                    #expect(await client.push(piece) == piece.count)
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                #expect(await client.read(until: "early.").hasSuffix("early."))
+                #expect(await client.ended(within: .seconds(5)))
+            }
+        }
+
+        @Test
+        func `an early answer waits for the rest no longer than the deadline`() async throws {
+            let size = 32 << 20
+            let answer: @Sendable (Request) async -> HTTP.Server.Answer = { _ in .whole(plain("early.")) }
+            try await Self.serving(limit: size, deadline: .milliseconds(500), answer) { client in
+                client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\n")
+                let piece = [UInt8](repeating: 0x61, count: 1024)
+                var isCut = false
+                for _ in 0..<50 where !isCut {
+                    isCut = await client.push(piece) < piece.count
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                #expect(isCut)
+            }
+        }
+
+        @Test
         func `chunks past the small bound after an answer close the connection`() async throws {
             let answer: @Sendable (Request) async -> HTTP.Server.Answer = { _ in .whole(plain("early.")) }
             try await Self.serving(answer) { client in
