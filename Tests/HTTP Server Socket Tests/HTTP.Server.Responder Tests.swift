@@ -62,7 +62,7 @@
                 answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) }
             )
             var served = Served(by: responder)
-            try await served.send(Self.get)
+            try await served.send(Self.last)
             feed.yield([Byte](utf8: "one"))
             #expect(try await served.read(until: "one").hasPrefix("HTTP/1.1 200"))
             feed.finish()

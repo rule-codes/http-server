@@ -39,7 +39,10 @@
         }
 
         func send(_ text: String) {
-            let bytes = Array(text.utf8)
+            send(Array(text.utf8))
+        }
+
+        func send(_ bytes: [UInt8]) {
             _ = bytes.withUnsafeBytes { unsafe write(descriptor, $0.baseAddress, $0.count) }
         }
 

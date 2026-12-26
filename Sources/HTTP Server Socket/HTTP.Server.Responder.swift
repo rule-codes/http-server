@@ -19,6 +19,8 @@
 
             public var limits = Limits()
 
+            public var multiplexing = Multiplexing()
+
             package var clock: any Clock.`Protocol`<Duration> = ContinuousClock()
 
             let form: Form
@@ -166,8 +168,15 @@
             over connection: consuming Stream.Duplex<Reader, Writer>,
             _ below: Below<Reader, Writer>
         ) async where Reader.End == Void, Writer.End == Void {
+            let connection = Ownership.Latch(connection)
+            await converse { exchanges in
+                if let connection = connection.take() { start(connection, below, in: exchanges) }
+            }
+        }
+
+        func converse(_ start: (Exchanges) -> Void) async {
             let exchanges = Exchanges(on: clock)
-            start(connection, below, in: exchanges)
+            start(exchanges)
             await Async.Shutdown.handling {
                 await withTaskCancellationHandler {
                     await exchanges.ended()

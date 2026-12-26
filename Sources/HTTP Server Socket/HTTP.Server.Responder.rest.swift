@@ -79,6 +79,9 @@
                     isBegun = true
                     if !first { end = clock.now.advanced(by: limits.head) }
 
+                case .multiplexed:
+                    return .multiplexed
+
                 case .request(.head(let head)):
                     return .head(head)
 

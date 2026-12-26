@@ -142,24 +142,9 @@
             closing: Bool,
             keeping: Bool
         ) -> Framing? {
-            var headers = answer.headers
-            let fields = answer.content?.fields ?? .all
-            if fields.contains(.unstored), headers[.cacheControl].isEmpty { headers.append(unstored) }
-            if fields.contains(.unbuffered) {
-                headers.remove(buffering.name)
-                headers.append(buffering)
-            }
-            let lengths = headers[.contentLength]
-            var stated: Int?
-            if !lengths.isEmpty {
-                let text = lengths.map(\.text)
-                guard text.count == 1, !text[0].isEmpty, text[0].utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), let count = Int(text[0]) else { return nil }
-                stated = count
-            }
-            if answer.status.isInformational || answer.status.code == 204 {
-                headers.remove(.contentLength)
-                stated = nil
-            }
+            guard let opening = Opening(answer) else { return nil }
+            var headers = opening.headers
+            let stated = opening.stated
             headers.remove(.transferEncoding)
             let coded = delivery.coded && stated == nil
             if coded { headers.append(chunked) }

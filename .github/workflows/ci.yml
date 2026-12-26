@@ -30,12 +30,17 @@ jobs:
       extra-name: slowhttptest
       # slowhttptest 1.10.0 (Apache 2.0), a program on the runner and no dependency of the package. It ends with 0
       # whatever the server does, so the suite it is given to judges the server.
+      # h2spec 2.6.0 (MIT) judges the server's HTTP/2 against RFC 9113, in the same way.
       extra-command: >-
         apt-get update -q && apt-get install -qy libssl-dev make g++ &&
         git clone -q https://github.com/shekyan/slowhttptest /tmp/slowhttptest &&
         git -C /tmp/slowhttptest checkout -q 868f0b31353293b2360e6b3e7728d65fa58d9528 &&
         (cd /tmp/slowhttptest && ./configure -q && make -s ACLOCAL=true AUTOMAKE=true AUTOCONF=true AUTOHEADER=true) &&
-        SLOWHTTPTEST=/tmp/slowhttptest/src/slowhttptest swift test --enable-all-traits --filter slowhttptest
+        apt-get install -qy curl && mkdir -p /tmp/h2spec &&
+        curl -fsSL -o /tmp/h2spec.tar.gz https://github.com/summerwind/h2spec/releases/download/v2.6.0/h2spec_linux_amd64.tar.gz &&
+        echo "157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318  /tmp/h2spec.tar.gz" | sha256sum -c - &&
+        tar xzf /tmp/h2spec.tar.gz -C /tmp/h2spec &&
+        H2SPEC=/tmp/h2spec/h2spec SLOWHTTPTEST=/tmp/slowhttptest/src/slowhttptest swift test --enable-all-traits --filter "slowhttptest|h2spec"
 
   # HTTP Garden (https://github.com/narfindustries/http-garden, GPL 3.0, at one commit; its inputs are read from the
   # clone on the runner, so none of it is in the package): our server and four reference servers at recorded images

@@ -1,0 +1,286 @@
+#if Socket && !os(Windows)
+    import Async_Promise
+    import Async_Shutdown
+    import Byte
+    import HTTP
+    import HTTP_Server
+    import HTTP_Server_Socket
+    import IETF_RFC_9110
+    import IETF_RFC_9113
+    import Testing
+
+    @Suite struct `HTTP.Server.Responder.Multiplexing Tests` {
+        static func limited(_ change: (inout HTTP2.Connection.Limits) -> Void) -> HTTP.Server.Responder {
+            var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("here") })
+            change(&responder.multiplexing.limits)
+            return responder
+        }
+
+        static func waiting(_ arrived: Async.Gate, until release: Async.Gate, on clock: Moved? = nil, _ events: Events = Events()) -> HTTP.Server.Responder {
+            var responder = HTTP.Server.Responder(
+                log: events.log,
+                answer: { _ in
+                    arrived.open()
+                    await release.wait()
+                    return plain("whole answer")
+                }
+            )
+            responder.deadline = nil
+            if let clock { responder.clock = clock }
+            return responder
+        }
+
+        @Test
+        func `a stop sends GOAWAY, lets the running stream finish, takes no new one and ends`() async throws {
+            let (arrived, release) = (Async.Gate(), Async.Gate())
+            var client = try Multiplexed(by: Self.waiting(arrived, until: release))
+            let id = try await client.ask("/")
+            await arrived.wait()
+            client.served.shutdown.request()
+            try await client.read { $0.goaway != nil }
+            let seen1 = client.goaway
+            #expect(seen1?.code == HTTP2.Error.Code.none)
+            let seen2 = client.goaway
+            #expect(seen2?.last == id)
+            #expect(throws: HTTP2.Connection.Error.closing) { try client.engine.open([]) }
+            release.open()
+            #expect(try await client.answer(on: id).text == "whole answer")
+            try await client.read { _ in false }
+            let hasEnded = client.hasEnded
+            #expect(hasEnded)
+            await client.close()
+        }
+
+        @Test
+        func `a stop ends an idle connection with GOAWAY`() async throws {
+            var client = try Multiplexed(by: Self.limited { _ in })
+            let id = try await client.ask("/")
+            _ = try await client.answer(on: id)
+            client.served.shutdown.request()
+            try await client.read { _ in false }
+            let seen3 = client.goaway
+            #expect(seen3?.code == HTTP2.Error.Code.none)
+            await client.close()
+        }
+
+        @Test
+        func `a stream that still runs when the stated time is over is cancelled`() async throws {
+            let clock = Moved()
+            let events = Events()
+            let (arrived, cancelled) = (Async.Gate(), Async.Gate())
+            var responder = HTTP.Server.Responder(
+                log: events.log,
+                answer: { _ in
+                    arrived.open()
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
+                    cancelled.open()
+                    return plain("never")
+                }
+            )
+            responder.deadline = nil
+            responder.clock = clock
+            responder.multiplexing.preface = .accepted
+            let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
+            let client = try #require(Client(port: Int(listener.port.value)))
+            defer { client.close() }
+            var engine = try HTTP2.Connection(role: .client)
+            _ = try engine.open([(":method", "GET"), (":scheme", "http"), (":authority", "localhost"), (":path", "/")].map { .init(HTTP2.Field(name: $0.0, value: $0.1)) }, end: .ended)
+            client.send(engine.takeOutput().map(\.bitPattern))
+            let running = Task { await listener.run(within: .seconds(100)) }
+            await arrived.wait()
+            running.cancel()
+            await clock.awaits(100)
+            #expect(!cancelled.isOpen)
+            await clock.advance(100)
+            await cancelled.wait()
+            await running.value
+            #expect(events.all.last == .stopped)
+        }
+
+        @Test
+        func `more resets than the limit end the connection`() async throws {
+            var client = try Multiplexed(by: Self.limited { $0.resets = 3 })
+            for _ in 0..<4 {
+                let id = try await client.ask("POST", "/", end: .open)
+                try client.engine.reset(id, .cancel)
+                try await client.flush()
+            }
+            try await client.read { $0.goaway != nil }
+            let seen4 = client.goaway
+            #expect(seen4?.code == .enhanceYourCalm)
+            await client.close()
+        }
+
+        @Test
+        func `more requests that must be refused than the limit end the connection`() async throws {
+            var client = try Multiplexed(by: Self.limited { $0.resets = 3 })
+            for _ in 0..<4 { _ = try await client.ask("/", [("connection", "close")]) }
+            try await client.read { $0.goaway != nil }
+            let seen5 = client.goaway
+            #expect(seen5?.code == .enhanceYourCalm)
+            await client.close()
+        }
+
+        @Test
+        func `a task that goes on after its reset still counts, so resets do not pile up work`() async throws {
+            let release = Async.Gate()
+            let (running, started) = AsyncStream<Void>.makeStream()
+            var responder = HTTP.Server.Responder(
+                log: { _ in },
+                answer: { _ in
+                    started.yield()
+                    await release.wait()
+                    return plain("here")
+                }
+            )
+            responder.multiplexing.settings.maximumConcurrentStreams = 1
+            var client = try Multiplexed(by: responder)
+            var starts = running.makeAsyncIterator()
+            for _ in 0..<2 {
+                let id = try await client.ask("/")
+                _ = await starts.next()
+                try client.engine.reset(id, .cancel)
+                try await client.flush()
+            }
+            let third = try await client.ask("/")
+            #expect(try await client.answer(on: third).reset == .refusedStream)
+            release.open()
+            await client.close()
+        }
+
+        @Test(arguments: [HTTP2.Connection.Flood.settings, .pings])
+        func `more settings or pings than the limit end the connection`(flood: HTTP2.Connection.Flood) async throws {
+            var client = try Multiplexed(
+                by: Self.limited {
+                    $0.settings = 3
+                    $0.pings = 3
+                }
+            )
+            for _ in 0..<4 {
+                if flood == .pings { try client.engine.ping(.init(rawValue: 7)) } else { try client.engine.update([]) }
+            }
+            try await client.flush()
+            try await client.read { $0.goaway != nil }
+            let seen6 = client.goaway
+            #expect(seen6?.code == .enhanceYourCalm)
+            await client.close()
+        }
+
+        @Test
+        func `more empty frames than the limit end the connection`() async throws {
+            var client = try Multiplexed(by: Self.limited { $0.empties = 3 })
+            let id = try await client.ask("POST", "/", end: .open)
+            for _ in 0..<4 { try await client.write(.data(.init(stream: id, bytes: []))) }
+            try await client.read { $0.goaway != nil }
+            let seen7 = client.goaway
+            #expect(seen7?.code == .enhanceYourCalm)
+            await client.close()
+        }
+
+        @Test
+        func `a header list over the limit resets its stream alone, and a header block over the limit ends the connection`() async throws {
+            var client = try Multiplexed(by: Self.limited { $0.fields = 1_000 })
+            let id = try await client.ask("/", [("x", String(repeating: "a", count: 2_000))])
+            #expect(try await client.answer(on: id).reset == .enhanceYourCalm)
+            let next = try await client.ask("/")
+            #expect(try await client.answer(on: next).text == "here")
+            _ = try await client.ask("/", [("x", String(repeating: "~", count: 20_000))])
+            try await client.read { $0.goaway != nil }
+            let seen8 = client.goaway
+            #expect(seen8?.code == .enhanceYourCalm)
+            await client.close()
+        }
+
+        @Test
+        func `a content longer than stated is a fault, and one over the limit gets 413`() async throws {
+            var client = try Multiplexed(by: HTTP.Server.Responder(limit: { _ in 8 }, log: { _ in }, answer: { _ in plain("here") }))
+            let long = try await client.ask("POST", "/", [("content-length", "2")], end: .open)
+            try await client.send("four", on: long)
+            #expect(try await client.answer(on: long).reset == .protocol)
+            let large = try await client.ask("POST", "/", end: .open)
+            try await client.send("more than eight", on: large)
+            #expect(try await client.answer(on: large).status == "413")
+            await client.close()
+        }
+
+        @Test
+        func `a connection without a stream is left after its time`() async throws {
+            let clock = Moved()
+            var responder = Self.limited { _ in }
+            responder.clock = clock
+            var client = try Multiplexed(by: responder)
+            await clock.awaits(60)
+            let id = try await client.ask("/")
+            #expect(try await client.answer(on: id).text == "here")
+            await clock.awaits(75)
+            await clock.advance(75)
+            try await client.read { $0.goaway != nil }
+            let seen9 = client.goaway
+            #expect(seen9?.code == HTTP2.Error.Code.none)
+            await client.close()
+        }
+
+        @Test
+        func `a body that stops for longer than its time gets 408`() async throws {
+            let clock = Moved()
+            var responder = Self.limited { _ in }
+            responder.clock = clock
+            responder.deadline = nil
+            responder.limits.rate = nil
+            responder.limits.pause = .seconds(50)
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("POST", "/", end: .open)
+            await clock.awaits(50)
+            await clock.advance(50)
+            #expect(try await client.answer(on: id).status == "408")
+            await client.close()
+        }
+
+        @Test
+        func `an answer whose reader opens no window is reset after its time, and the connection goes on`() async throws {
+            let clock = Moved()
+            let events = Events()
+            var responder = HTTP.Server.Responder(log: events.log, answer: { request in plain(request.method == .get ? "here" : "") })
+            responder.clock = clock
+            responder.deadline = nil
+            responder.limits.write = .seconds(50)
+            var settings = HTTP2.Settings()
+            settings.initialWindowSize = 0
+            var client = try Multiplexed(by: responder, settings: settings)
+            let id = try await client.ask("/slow")
+            try await client.read { $0.streams[id]?.status != nil }
+            await clock.awaits(50)
+            await clock.advance(50)
+            #expect(try await client.answer(on: id).reset == .cancel)
+            #expect(events.all.contains(.cut(method: "GET", path: "/slow", after: .seconds(50))))
+            let next = try await client.ask("HEAD", "/")
+            #expect(try await client.answer(on: next).status == "200")
+            await client.close()
+        }
+
+        @Test
+        func `an answer that a slow reader takes share by share is not cut`() async throws {
+            let clock = Moved()
+            let large = String(repeating: "a", count: 60_000)
+            var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain(large) })
+            responder.clock = clock
+            responder.deadline = nil
+            responder.limits.write = .seconds(50)
+            var settings = HTTP2.Settings()
+            settings.initialWindowSize = 20_000
+            var client = try Multiplexed(by: responder, settings: settings)
+            client.isGreedy = false
+            let id = try await client.ask("/")
+            for round in 1...2 {
+                try await client.read { ($0.streams[id]?.body.count ?? 0) >= round * 20_000 }
+                await clock.awaits(round * 50)
+                await clock.advance(50)
+                await clock.awaits((round + 1) * 50)
+                try client.credit(20_000, on: id)
+                try await client.flush()
+            }
+            #expect(try await client.answer(on: id).text == large)
+            await client.close()
+        }
+    }
+#endif

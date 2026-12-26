@@ -7,6 +7,7 @@
     extension HTTP.Server.Responder {
         enum Arriving {
             case head(IETF.RFC.`9112`.Request.Head)
+            case multiplexed
             case refused(IETF.RFC.`9110`.Status)
             case gone
         }

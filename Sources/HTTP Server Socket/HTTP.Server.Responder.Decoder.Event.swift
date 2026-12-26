@@ -6,6 +6,7 @@
     extension HTTP.Server.Responder.Decoder {
         enum Event {
             case begun
+            case multiplexed
             case request(IETF.RFC.`9112`.Connection.Server.Decoder.Event)
         }
     }

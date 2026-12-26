@@ -8,7 +8,8 @@
     extension HTTP.Server.Responder {
         struct Decoder: Sendable {
             var requests = IETF.RFC.`9112`.Connection.Server.Decoder()
-            private var isBegun = false
+            var preface: [Byte] = []
+            var isBegun = false
         }
     }
 
@@ -19,6 +20,13 @@
             if !isBegun, !input.isEmpty {
                 isBegun = true
                 return .message(.begun, consumed: 0)
+            }
+            if !preface.isEmpty {
+                let count = min(input.count, preface.count)
+                if (0..<count).allSatisfy({ input[$0] == preface[$0] }) {
+                    return count == preface.count ? .message(.multiplexed, consumed: 0) : .more(consumed: 0)
+                }
+                preface = []
             }
             switch try requests.decode(input) {
             case .message(let event, let consumed):

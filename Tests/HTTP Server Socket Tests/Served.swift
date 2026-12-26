@@ -26,6 +26,10 @@
             below: some Sendable = (),
             capacity: Cardinal = 65_536
         ) {
+            self.init(capacity: capacity) { await responder.converse(over: $0, peer: peer, local: local, below: below) }
+        }
+
+        init(capacity: Cardinal, _ converse: @escaping @Sendable (consuming Stream.Memory.Duplex) async -> Void) {
             let ends = Stream.Memory.pair(capacity: capacity)
             let server = Ownership.Latch(ends.second)
             let shutdown = Async.Shutdown()
@@ -34,7 +38,7 @@
             self.task = Task {
                 await shutdown.scope {
                     guard let server = server.take() else { return }
-                    await responder.converse(over: server, peer: peer, local: local, below: below)
+                    await converse(server)
                 }
             }
         }

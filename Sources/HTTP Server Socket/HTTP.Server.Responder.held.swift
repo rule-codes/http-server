@@ -6,6 +6,7 @@
     import HTTP_Server
     import IETF_RFC_9110
     import IETF_RFC_9112
+    import IETF_RFC_9113
     import Stream
 
     extension HTTP.Server.Responder {
@@ -20,7 +21,7 @@
             _ exchanges: Exchanges
         ) async where Reader.End == Void, Writer.End == Void {
             var line: Line<Reader, Writer>? = Line(
-                messages: Messages(connection.reader, Decoder(), limit: Self.held),
+                messages: Messages(connection.reader, Decoder(preface: multiplexing.preface == .accepted ? IETF.RFC.`9113`.Connection.preface : []), limit: Self.held),
                 writer: connection.writer
             )
             var isFirst = true
@@ -51,6 +52,11 @@
                 }
                 head = next
 
+            case .multiplexed:
+                let connection = Stream.Duplex(reader: line.messages.surrender(), writer: line.writer)
+                await multiplex(connection, below.facts(IETF.RFC.`9113`.Version.value), until: exchanges.switched(id))
+                return nil
+
             case .refused(let status):
                 guard exchanges.busy(id) else {
                     await line.close(by: self)
@@ -72,7 +78,10 @@
             let arrival = Arrival(line, head, limit: limit(type), pause: limits.pause, rate: limits.rate, clock: self.clock)
             if !head.length.hasBody { await arrival.drain() }
             let refusal = Self.refusal(of: head)
-            let reply: Reply? = if let refusal { .answer(.whole(Self.empty(refusal))) } else { await answer(head, arrival, below.facts(head.line.version)) }
+            let reply: Reply? =
+                if let refusal { .answer(.whole(Self.empty(refusal))) } else {
+                    await answer(Self.request(head, head.length.hasBody ? arrival.body : nil), below.facts(head.line.version)) { await content(of: arrival) }
+                }
             var answered: HTTP.Server.Answer?
             switch reply {
             case .answer(let answer):
@@ -175,30 +184,38 @@
             return nil
         }
 
-        private func answer<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(
-            _ head: IETF.RFC.`9112`.Request.Head,
-            _ arrival: Arrival<Reader, Writer>,
-            _ facts: Facts
+        func answer(
+            _ request: IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>,
+            _ facts: Facts,
+            reading content: nonisolated(nonsending) () async -> [Byte]?
         ) async -> Reply? {
             switch form {
             case .whole(let answer):
-                guard let content = await content(of: arrival) else { return nil }
-                let request = Self.request(head, content.isEmpty ? nil : content)
-                return await timed { .answer(await answer(request, facts)) }
+                guard let whole = await Self.whole(request, content) else { return nil }
+                return await timed { .answer(await answer(whole, facts)) }
 
             case .wholeSwitching(let answer):
-                guard let content = await content(of: arrival) else { return nil }
-                let request = Self.request(head, content.isEmpty ? nil : content)
-                return await timed { await answer(request, facts) }
+                guard let whole = await Self.whole(request, content) else { return nil }
+                return await timed { await answer(whole, facts) }
 
             case .arriving(let answer):
-                let request = Self.request(head, head.length.hasBody ? arrival.body : nil)
                 return await timed { .answer(await answer(request, facts)) }
 
             case .arrivingSwitching(let answer):
-                let request = Self.request(head, head.length.hasBody ? arrival.body : nil)
                 return await timed { await answer(request, facts) }
             }
+        }
+
+        private static func whole(
+            _ request: IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>,
+            _ content: nonisolated(nonsending) () async -> [Byte]?
+        ) async -> IETF.RFC.`9110`.Message.Request<[Byte]>? {
+            var bytes: [Byte]? = nil
+            if request.content != nil {
+                guard let read = await content() else { return nil }
+                bytes = read.isEmpty ? nil : read
+            }
+            return IETF.RFC.`9110`.Message.Request(method: request.method, target: request.target, headers: request.headers, content: bytes)
         }
 
         private func content<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(of arrival: Arrival<Reader, Writer>) async -> [Byte]? {

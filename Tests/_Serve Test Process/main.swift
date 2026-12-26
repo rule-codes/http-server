@@ -38,8 +38,45 @@
         }
     )
 
+    @Sendable func content(_ body: HTTP.Server.Body?) async -> [Byte] {
+        var content: [Byte] = []
+        do {
+            if let body { for try await piece in body { content += piece } }
+        } catch {
+            return [Byte](utf8: "\(error)")
+        }
+        return content
+    }
+
+    @Sendable func chunks() -> AsyncStream<[Byte]> {
+        AsyncStream { feed in
+            for piece in ["one ", "two ", "three"] { feed.yield([Byte](utf8: piece)) }
+            feed.finish()
+        }
+    }
+
+    func multiplexing() -> HTTP.Server.Responder {
+        let large = [Byte](repeating: Byte(bitPattern: 97), count: 4 * 1024 * 1024)
+        var responder = HTTP.Server.Responder(
+            limit: { _ in 16 * 1024 * 1024 },
+            log: { event in if case .started(_, let port) = event { say("port \(port)") } },
+            arriving: { request in
+                switch request.target.reference {
+                case "/large": .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: large))
+                case "/echo": .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: await content(request.content)))
+                case "/stream": .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks()))
+                default: .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: [Byte](utf8: "here")))
+                }
+            }
+        )
+        responder.multiplexing.preface = .accepted
+        return responder
+    }
+
     let host = try IETF.RFC.`3986`.URI.Host("127.0.0.1")
-    if CommandLine.arguments.contains("run") {
+    if CommandLine.arguments.contains("multiplex") {
+        try await multiplexing().serve(host: host, port: .init(0))
+    } else if CommandLine.arguments.contains("run") {
         await (try responder.bind(host: host, port: 0)).run()
     } else {
         try await responder.serve(host: host, port: .init(0))

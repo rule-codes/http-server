@@ -6,9 +6,13 @@
 
     extension HTTP.Server.Responder {
         static func hasAcceptableHost(_ head: IETF.RFC.`9112`.Request.Head) -> Bool {
-            let values = head.headers[.host]
-            guard let value = values.first else { return head.line.version < IETF.RFC.`9112`.Version.value }
-            return values.count == 1 && isHost(value.text)
+            if head.headers[.host].isEmpty { return head.line.version < IETF.RFC.`9112`.Version.value }
+            return hasAcceptableHost(head.headers)
+        }
+
+        static func hasAcceptableHost(_ headers: IETF.RFC.`9110`.Message.Headers) -> Bool {
+            let values = headers[.host]
+            return values.count == 1 && values.allSatisfy { isHost($0.text) }
         }
 
         private static func isHost(_ text: String) -> Bool {
