@@ -20,12 +20,20 @@
         }
 
         func awaits(_ seconds: Int, times: Int = 1) async {
-            var sleeps = record(start.advanced(by: .seconds(seconds))).slept.makeAsyncIterator()
+            await awaits(.seconds(seconds), times: times)
+        }
+
+        func awaits(_ elapsed: Duration, times: Int = 1) async {
+            var sleeps = record(start.advanced(by: elapsed)).slept.makeAsyncIterator()
             for _ in 0..<times { _ = await sleeps.next() }
         }
 
         func advance(_ seconds: Int) async {
-            await test.advance(by: .seconds(seconds))
+            await advance(by: .seconds(seconds))
+        }
+
+        func advance(by duration: Duration) async {
+            await test.advance(by: duration)
         }
 
         private func record(_ deadline: Instant) -> Record {

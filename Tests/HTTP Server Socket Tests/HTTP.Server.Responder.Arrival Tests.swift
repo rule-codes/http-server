@@ -6,6 +6,7 @@
     #endif
     import Async_Promise
     import Byte
+    import Clock_Concurrency
     import HTTP
     import HTTP_Server
     import HTTP_Server_Socket
@@ -51,10 +52,12 @@
             limit: Int = 1 << 20,
             deadline: Duration = .seconds(30),
             events: Events = Events(),
+            clock: Moved? = nil,
             _ answer: @escaping @Sendable (Request) async -> HTTP.Server.Answer,
             to use: (Client) async throws -> Value
         ) async throws -> Value {
-            let responder = HTTP.Server.Responder(limit: { _ in limit }, deadline: deadline, log: events.log, arriving: answer)
+            var responder = HTTP.Server.Responder(limit: { _ in limit }, deadline: deadline, log: events.log, arriving: answer)
+            if let clock { responder.clock = clock }
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
             let client = try #require(Client(port: try await events.port()))
@@ -262,7 +265,7 @@
         func `an answer before a large rest says close, reaches a client that still sends, and closes`() async throws {
             let size = 32 << 20
             let answer: @Sendable (Request) async -> HTTP.Server.Answer = { _ in .whole(plain("early.")) }
-            try await Self.serving(limit: size, answer) { client in
+            try await Self.serving(limit: size, clock: Moved(), answer) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\n")
                 #expect(await client.push([UInt8](repeating: 0x61, count: 8 << 20)) == 8 << 20)
                 let early = await client.read(until: "early.")
@@ -276,14 +279,21 @@
         func `a client that sends for longer than the allowed silence after an early answer is not cut off`() async throws {
             let size = 32 << 20
             let answer: @Sendable (Request) async -> HTTP.Server.Answer = { _ in .whole(plain("early.")) }
-            try await Self.serving(limit: size, answer) { client in
+            let clock = Moved()
+            try await Self.serving(limit: size, clock: clock, answer) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\n")
                 let piece = [UInt8](repeating: 0x61, count: 1024)
+                let silence = Duration.seconds(1)
+                var elapsed = Duration.zero
+                await clock.awaits(silence)
                 for _ in 0..<20 {
+                    elapsed += .milliseconds(600)
+                    await clock.advance(by: .milliseconds(600))
                     #expect(await client.push(piece) == piece.count)
-                    try await Task.sleep(for: .milliseconds(100))
+                    await clock.awaits(elapsed + silence)
                 }
                 #expect(await client.read(until: "early.").hasSuffix("early."))
+                await clock.advance(by: silence)
                 #expect(await client.ended(within: .seconds(5)))
             }
         }
