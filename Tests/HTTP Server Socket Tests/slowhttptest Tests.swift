@@ -36,9 +36,33 @@
                 await output.close()
             }
         }
+
+        @Test func `the watcher does not take a second client for a connection of the attack that had the same port`() async throws {
+            let server = Process.Spawn.Configuration(executable: try #require(`Signal Tests`.helper(named: "_Slow Test Process")), stdout: .pipe)
+            _ = try await Process.Spawn.running(server) { child throws in
+                var output = child.output.take()!
+                var said = ""
+                try await `Signal Tests`.read(&output, into: &said, until: "\n")
+                let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
+                let first = try #require(Client(port: port))
+                let used = first.local
+                first.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                #expect(await first.ended(within: .seconds(5)))
+                first.close()
+                let second = try #require(Client(port: port, from: (Self.second, used)))
+                second.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                #expect(await second.read(until: "here").hasPrefix("HTTP/1.1 200"))
+                #expect(Self.sockets(port: port)[used] == false)
+                second.close()
+                try child.control.signal(.kill)
+                await output.close()
+            }
+        }
     }
 
     extension `slowhttptest Tests` {
+        static let second = "127.0.0.2"
+
         struct Mode: Sendable, CustomTestStringConvertible {
             let testDescription: String
 
@@ -76,7 +100,6 @@
             let clock = ContinuousClock()
             let started = clock.now
             var seen: [Int: Span] = [:]
-            var seconds: Set<Int> = []
             var asked = started
             while clock.now - started < window {
                 let table = sockets(port: port)
@@ -87,8 +110,7 @@
                 }
                 for peer in seen.keys { seen[peer]?.isOpen = table[peer] == true }
                 if now >= asked {
-                    let second = try #require(Client(port: port))
-                    seconds.insert(second.local)
+                    let second = try #require(Client(port: port, from: (Self.second, 0)))
                     second.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                     let answer = await second.read(until: "here")
                     second.close()
@@ -98,7 +120,7 @@
                 }
                 try await clock.sleep(for: .milliseconds(200))
             }
-            return seen.filter { !seconds.contains($0.key) }
+            return seen
         }
 
         static func sockets(port: Int) -> [Int: Bool] {
@@ -111,6 +133,7 @@
                     .split(separator: " ")
                 guard fields.count > 3, fields[3] != "0A",
                     fields[1].split(separator: ":").last.flatMap({ Int($0, radix: 16) }) == port,
+                    fields[2].hasPrefix("0100007F:"),
                     let peer = fields[2].split(separator: ":").last.flatMap({ Int($0, radix: 16) })
                 else { continue }
                 peers[peer] = fields[3] == "01" || fields[3] == "08"

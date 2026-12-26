@@ -8,13 +8,26 @@
     final class Client: @unchecked Sendable {
         let descriptor: Int32
 
-        init?(port: Int) {
+        init?(port: Int, from source: (address: Swift.String, port: Int)? = nil) {
             #if canImport(Darwin)
                 let descriptor = socket(AF_INET, SOCK_STREAM, 0)
             #else
                 let descriptor = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
             #endif
             guard descriptor >= 0 else { return nil }
+            if let source {
+                var own = sockaddr_in()
+                own.sin_family = sa_family_t(AF_INET)
+                own.sin_port = in_port_t(UInt16(source.port).bigEndian)
+                own.sin_addr.s_addr = unsafe inet_addr(source.address)
+                let bound = withUnsafePointer(to: &own) { pointer in
+                    unsafe pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { unsafe bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+                }
+                guard bound == 0 else {
+                    closing(descriptor)
+                    return nil
+                }
+            }
             var address = sockaddr_in()
             address.sin_family = sa_family_t(AF_INET)
             address.sin_port = in_port_t(UInt16(port).bigEndian)
