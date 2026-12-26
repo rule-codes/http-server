@@ -6,7 +6,7 @@ extension HTTP.Server.Answer {
     public struct Chunks: Sendable {
         public var fields: Fields
 
-        let start: @Sendable () -> () async throws(HTTP.Server.Answer.Chunks.Error) -> [Byte]?
+        var start: @Sendable () -> () async throws(HTTP.Server.Answer.Chunks.Error) -> [Byte]?
 
         let ending: @Sendable () -> IETF.RFC.`9110`.Message.Trailers?
 
@@ -41,4 +41,15 @@ extension HTTP.Server.Answer.Chunks: AsyncSequence {
     public typealias Failure = HTTP.Server.Answer.Chunks.Error
 
     public func makeAsyncIterator() -> Iterator { Iterator(read: start()) }
+}
+
+extension HTTP.Server.Answer.Chunks {
+    public func holding(_ place: HTTP.Server.Room.Place) -> Self {
+        var held = self
+        held.start = { [start] in
+            _ = place
+            return start()
+        }
+        return held
+    }
 }

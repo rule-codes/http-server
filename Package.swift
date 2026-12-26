@@ -24,7 +24,7 @@ let package = Package(
         .trait(name: "Socket", description: "A responder that serves HTTP/1.1 over socket, stream and RFC 9112, built from the same function"),
     ],
     dependencies: [
-        .package(url: "https://github.com/rule-codes/async", branch: "main"),
+        .package(url: "https://github.com/rule-codes/async", branch: "main", traits: ["Semaphore"]),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
@@ -76,6 +76,7 @@ let package = Package(
         .target(
             name: "HTTP Server",
             dependencies: [
+                .product(name: "Async Semaphore", package: "async"),
                 .product(name: "IETF RFC 1952", package: "ietf-rfc-1952"),
                 .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
