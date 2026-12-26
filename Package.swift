@@ -29,7 +29,11 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
-        .package(url: "https://github.com/rule-codes/http", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/http",
+            branch: "main",
+            traits: [.trait(name: "Exchange", condition: .when(traits: ["Socket"]))]
+        ),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
         .package(url: "https://github.com/rule-codes/iana-media-types", branch: "main"),
@@ -111,6 +115,7 @@ let package = Package(
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Socket"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Socket"])),
                 .product(name: "HTTP", package: "http", condition: .when(traits: ["Socket"])),
+                .product(name: "HTTP Exchange", package: "http", condition: .when(traits: ["Socket"])),
                 .product(
                     name: "ISO 9945 Kernel Terminal",
                     package: "iso-9945",

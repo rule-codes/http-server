@@ -1,5 +1,6 @@
 #if Socket && !os(Windows)
     public import HTTP
+    public import HTTP_Exchange
     public import HTTP_Server
     public import IETF_RFC_9110
 
