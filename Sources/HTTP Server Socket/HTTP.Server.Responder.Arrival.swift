@@ -131,14 +131,8 @@
 
         var isAnswered: Bool { state.withLock { $0.answered } }
 
-        var isAbandoned: Bool { state.withLock { $0.abandoned } }
-
         func answer() {
             state.withLock { $0.answered = true }
-        }
-
-        func abandon() {
-            state.withLock { $0.abandoned = true }
         }
 
         func restore(_ messages: consuming HTTP.Server.Responder.Messages<Reader>) {

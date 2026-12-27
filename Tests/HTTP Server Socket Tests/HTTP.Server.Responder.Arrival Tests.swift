@@ -507,7 +507,7 @@
 
         @Test
         func `an answer given while its body is still being read is not sent, and the connection is cut`() async throws {
-            let clock = Moved()
+            let (clock, closes) = (Moved(), Closes())
             let told = Async.Promise<Piece>()
             var responder = HTTP.Server.Responder(
                 log: { _ in },
@@ -518,12 +518,14 @@
                 }
             )
             responder.clock = clock
-            var served = Served(by: responder)
+            var served = Served(by: responder, counting: closes)
             try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\n")
             await #expect(throws: Stream.Memory.Failure.cut) { try await served.ended() }
             await served.task.value
             try await served.send("hello")
             #expect(await told.value() == .success([Byte](utf8: "hello")))
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
         }
 
         @Test(arguments: [
@@ -555,7 +557,7 @@
 
         @Test
         func `a connection cut in the middle of a body breaks it and gets no answer`() async throws {
-            let events = Events()
+            let (events, closes) = (Events(), Closes())
             let told = Async.Promise<[Piece]>()
             let responder = HTTP.Server.Responder(
                 log: events.log,
@@ -564,12 +566,14 @@
                     return .whole(plain("late."))
                 }
             )
-            var served = Served(by: responder)
+            var served = Served(by: responder, counting: closes)
             try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhe")
             await served.client.writer.close()
             #expect(await told.value() == [.success([Byte](utf8: "he")), .failure(.broken)])
             await served.task.value
             #expect(events.all.isEmpty)
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
         }
 
         @Test
@@ -577,7 +581,7 @@
             let (arrived, release) = (Async.Gate(), Async.Gate())
             let events = Events()
             let told = Async.Promise<Piece>()
-            let responder = HTTP.Server.Responder(
+            var responder = HTTP.Server.Responder(
                 log: events.log,
                 arriving: { request in
                     arrived.open()
@@ -586,6 +590,7 @@
                     return .whole(plain("late."))
                 }
             )
+            responder.clock = Moved()
             var served = Served(by: responder)
             try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n")
             await arrived.wait()
@@ -594,6 +599,26 @@
             #expect(await told.value() == .failure(.broken))
             await served.task.value
             #expect(events.all.isEmpty)
+        }
+
+        @Test
+        func `the rest of a body nobody read has the time that its bytes earn`() async throws {
+            let clock = Moved()
+            var responder = HTTP.Server.Responder(log: { _ in }, arriving: { request in .whole(plain("at \(request.target.reference ?? "").")) })
+            responder.deadline = .seconds(3_600)
+            responder.clock = clock
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 40000\r\n\r\n")
+            #expect(try await served.read(until: "at /a.").hasPrefix("HTTP/1.1 200"))
+            await clock.awaits(20)
+            await clock.advance(10)
+            try await served.send(String(repeating: "a", count: 15_000))
+            await clock.awaits(30)
+            await clock.advance(15)
+            try await served.send(String(repeating: "a", count: 25_000) + "GET /b HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            #expect(try await served.read(until: "at /b.").hasPrefix("HTTP/1.1 200"))
+            await served.client.close()
+            await served.task.value
         }
     }
 #endif

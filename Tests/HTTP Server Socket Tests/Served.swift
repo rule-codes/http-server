@@ -24,9 +24,10 @@
             peer: Socket.Address? = nil,
             local: Socket.Address? = nil,
             below: some Sendable = (),
-            capacity: Cardinal = 65_536
+            capacity: Cardinal = 65_536,
+            counting closes: Closes = Closes()
         ) {
-            self.init(capacity: capacity) { await responder.converse(over: $0, peer: peer, local: local, below: below) }
+            self.init(capacity: capacity) { await responder.converse(over: closes.counting($0), peer: peer, local: local, below: below) }
         }
 
         init(capacity: Cardinal, _ converse: @escaping @Sendable (consuming Stream.Memory.Duplex) async -> Void) {

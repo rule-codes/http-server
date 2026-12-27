@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Async_Shutdown
     import Byte
     import HTTP
     import HTTP_Server
@@ -189,6 +190,75 @@
             #expect(try await served.read(until: "e.").hasSuffix("none."))
             await served.client.close()
             await served.task.value
+        }
+
+        private static let get = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+
+        private static func streaming(_ chunks: AsyncStream<[Byte]>, _ events: Events = Events()) -> HTTP.Server.Responder {
+            HTTP.Server.Responder(log: events.log, answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) })
+        }
+
+        @Test
+        func `a conversation asked to stop during a streamed answer finishes it and closes cleanly`() async throws {
+            let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
+            let (events, closes) = (Events(), Closes())
+            var served = Served(by: Self.streaming(chunks, events), counting: closes)
+            try await served.send(Self.get)
+            _ = try await served.read(until: "\r\n\r\n")
+            served.shutdown.request()
+            feed.yield([Byte](utf8: "one"))
+            feed.finish()
+            #expect(try await served.read(until: "\u{0}") == "3\r\none\r\n0\r\n\r\n")
+            await served.task.value
+            #expect(events.all.contains { if case .answered("GET", "/", 200, _) = $0 { true } else { false } })
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func `a server that stops ends an open stream at once, however long its answers may take`() async throws {
+            let (chunks, _) = AsyncStream<[Byte]>.makeStream()
+            let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(Self.streaming(chunks))
+            let running = Task { await listener.run(within: .seconds(3_600)) }
+            let client = try #require(Client(port: Int(listener.port.value)))
+            defer { client.close() }
+            client.send(Self.get)
+            #expect(await client.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 200"))
+            running.cancel()
+            await running.value
+        }
+
+        @Test
+        func `the last answer closes the connection`() async throws {
+            let closes = Closes()
+            var served = Served(by: HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("last.") }), counting: closes)
+            try await served.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            await served.task.value
+            #expect(try await served.read(until: "\u{0}").hasSuffix("last."))
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
+        }
+
+        @Test
+        func `a malformed request is logged as refused, and a head that does not end in time is not`() async throws {
+            let events = Events()
+            let clock = Moved()
+            var responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("hello") })
+            responder.clock = clock
+            var slow = Served(by: responder)
+            try await slow.send("GET")
+            await clock.awaits(60)
+            await clock.advance(60)
+            #expect(try await slow.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 408"))
+            #expect(events.all.isEmpty)
+            await slow.client.close()
+            await slow.task.value
+            var malformed = Served(by: responder)
+            try await malformed.send("nonsense\r\n\r\n")
+            #expect(try await malformed.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 400"))
+            #expect(events.all == [.refused(method: "", path: "")])
+            await malformed.client.close()
+            await malformed.task.value
         }
     }
 #endif

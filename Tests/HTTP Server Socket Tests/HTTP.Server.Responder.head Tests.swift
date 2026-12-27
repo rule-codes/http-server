@@ -88,14 +88,16 @@
         @Test
         func `a switch for a client that no longer reads ends the connection and is not logged as answered`() async throws {
             let (arrived, release) = (Async.Gate(), Async.Gate())
-            let events = Events()
-            var served = Served(by: Self.parroting(events, waiting: release, arrived: arrived))
+            let (events, closes) = (Events(), Closes())
+            var served = Served(by: Self.parroting(events, waiting: release, arrived: arrived), counting: closes)
             try await served.send(HTTP_Server_Socket_Tests::upgrade)
             await arrived.wait()
             await served.client.reader.close()
             release.open()
             await served.task.value
             #expect(events.all.isEmpty)
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
         }
 
         @Test
@@ -122,10 +124,9 @@
             try await served.send(Self.get)
             await clock.awaits(5, times: 2)
             await clock.advance(5)
+            await served.task.value
             await #expect(throws: Stream.Memory.Failure.cut) { try await served.read(until: "never sent") }
             #expect(events.all.last == .cut(method: "GET", path: "/", after: .seconds(5)))
-            await served.client.close()
-            await served.task.value
         }
 
         @Test(arguments: [("HEAD", ""), ("POST", "3\r\none\r\n0\r\n\r\n")])
@@ -177,15 +178,17 @@
             await served.task.value
         }
 
-        @Test
-        func `a streamed answer of no bytes is whole at its head, and a request sent then is served after it`() async throws {
+        @Test(arguments: [[], ["one"]])
+        func `a streamed answer is whole at the last byte it stated, and a request sent then is served after it`(pieces: [String]) async throws {
             let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
+            let content = pieces.joined()
+            for piece in pieces { feed.yield([Byte](utf8: piece)) }
             var served = Served(
-                by: Self.streaming { Streamed(status: .ok, headers: [Self.field("Content-Length", "0")], content: .init(chunks)) },
+                by: Self.streaming { Streamed(status: .ok, headers: [Self.field("Content-Length", "\(content.utf8.count)")], content: .init(chunks)) },
                 capacity: 1
             )
             try await served.send(Self.get)
-            #expect(try await served.read(until: "\r\n\r\n").lowercased().contains("content-length: 0\r\n"))
+            #expect(try await served.read(until: "\r\n\r\n" + content).hasSuffix("\r\n\r\n" + content))
             try await served.send(String(Self.next.prefix(2)))
             feed.finish()
             try await served.send(String(Self.next.dropFirst(2)))
@@ -238,14 +241,157 @@
 
         @Test(arguments: [get, "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"], [false, true])
         func `a client that ends or cuts its side while an answer waits for a chunk ends the stream`(request: String, isCut: Bool) async throws {
-            let ended = Async.Gate()
+            let (ended, closes) = (Async.Gate(), Closes())
             let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
             feed.onTermination = { _ in ended.open() }
-            var served = Served(by: Self.streaming { Streamed(status: .ok, content: .init(chunks)) })
+            var served = Served(by: Self.streaming { Streamed(status: .ok, content: .init(chunks)) }, counting: closes)
             try await served.send(request)
             _ = try await served.read(until: "\r\n\r\n")
             if isCut { await served.client.writer.close() } else { try await served.client.writer.finish() }
             await ended.wait()
+            await served.task.value
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
+        }
+
+        @Test
+        func `a request sent before an answer is whole ends the connection after it`() async throws {
+            let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
+            var served = Served(by: Self.streaming { Streamed(status: .ok, content: .init(chunks)) }, capacity: 1)
+            try await served.send(Self.get)
+            _ = try await served.read(until: "\r\n\r\n")
+            try await served.send(Self.next)
+            feed.yield([Byte](utf8: "one"))
+            feed.finish()
+            #expect(try await served.read(until: "\u{0}") == "3\r\none\r\n0\r\n\r\n")
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test
+        func `a client that leaves after the body it sent has ended ends the stream`() async throws {
+            let ended = Async.Gate()
+            let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
+            feed.onTermination = { _ in ended.open() }
+            let responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { request in
+                    Task {
+                        while await Self.piece(of: request.content) != nil {}
+                    }
+                    return .streamed(Streamed(status: .ok, content: .init(chunks)))
+                }
+            )
+            var served = Served(by: responder)
+            try await served.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\n")
+            _ = try await served.read(until: "\r\n\r\n")
+            try await served.send("hello")
+            try await served.client.writer.finish()
+            await ended.wait()
+            await served.task.value
+        }
+
+        @Test(arguments: ["HEAD", "POST"])
+        func `a streamed answer before a large rest reaches a client that still sends`(method: String) async throws {
+            let closes = Closes()
+            var responder = Self.streaming { Streamed(status: .ok, content: Self.chunks(["one"])) }
+            responder.clock = Moved()
+            var served = Served(by: responder, counting: closes)
+            try await served.send("\(method) / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1000000\r\n\r\n")
+            #expect(try await served.read(until: "\u{0}").lowercased().contains("connection: close\r\n"))
+            try await served.send(String(repeating: "a", count: 200_000))
+            await served.client.close()
+            await served.task.value
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
+        }
+
+        @Test
+        func `the last streamed answer to HEAD closes the connection without waiting for the client`() async throws {
+            let closes = Closes()
+            var responder = Self.streaming { Streamed(status: .ok, content: Self.chunks(["one"])) }
+            responder.clock = Moved()
+            var served = Served(by: responder, counting: closes)
+            try await served.send("HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            await served.task.value
+            #expect(try await served.read(until: "\u{0}").hasPrefix("HTTP/1.1 200"))
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
+        }
+
+        @Test
+        func `a connection idle after a streamed answer is closed after seventy-five seconds`() async throws {
+            let clock = Moved()
+            var responder = Self.streaming { Streamed(status: .ok, content: Self.chunks(["one"])) }
+            responder.clock = clock
+            var served = Served(by: responder)
+            try await served.send(Self.get)
+            #expect(try await served.read(until: "0\r\n\r\n").hasPrefix("HTTP/1.1 200"))
+            await clock.awaits(75)
+            await clock.advance(75)
+            await served.task.value
+            #expect(try await served.ended())
+        }
+
+        @Test
+        func `a switch writes its own fields of the connection in place of those it is given`() async throws {
+            let headers: IETF.RFC.`9110`.Message.Headers = [
+                Self.field("Connection", "close"),
+                Self.field("Upgrade", "other"),
+                Self.field("Content-Length", "5"),
+                Self.field("Transfer-Encoding", "chunked"),
+                Self.field("X-Note", "kept"),
+            ]
+            let responder = HTTP.Server.Responder(
+                log: { _ in },
+                switching: { request in
+                    do throws(Switch.Refusal) {
+                        return .switching(try Switch(upgrading: request, to: "echo", headers: headers, conversation: Parrot()))
+                    } catch {
+                        return refused(error)
+                    }
+                }
+            )
+            var served = Served(by: responder)
+            try await served.send(HTTP_Server_Socket_Tests::upgrade)
+            #expect(
+                try await served.read(until: "\r\n\r\n") == "HTTP/1.1 101 \r\nX-Note: kept\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n"
+            )
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test(arguments: [
+            (
+                "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", "Transfer-Encoding", "gzip",
+                "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\none\r\n0\r\n\r\n"
+            ),
+            (
+                "GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n", "Content-Length", "3",
+                "Content-Length: 3\r\nConnection: keep-alive\r\n\r\none"
+            ),
+        ])
+        func `a streamed answer writes its own fields of the connection in place of those it is given`(
+            request: String,
+            name: String,
+            value: String,
+            written: String
+        ) async throws {
+            let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
+            feed.yield([Byte](utf8: "one"))
+            feed.finish()
+            var served = Served(
+                by: Self.streaming {
+                    Streamed(
+                        status: .ok,
+                        headers: [Self.field(name, value), Self.field("Connection", "x-note")],
+                        content: HTTP.Server.Answer.Chunks(chunks, adding: [])
+                    )
+                }
+            )
+            try await served.send(request)
+            #expect(try await served.read(until: String(written.suffix(5))) == "HTTP/1.1 200 \r\n" + written)
+            await served.client.close()
             await served.task.value
         }
 

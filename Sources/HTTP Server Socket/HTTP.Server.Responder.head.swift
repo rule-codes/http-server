@@ -119,7 +119,7 @@
             if outcome == .whole, keeping {
                 watcher.cancel()
                 await watcher.value
-                return await resume(!arrival.isAbandoned, writer, arrival, isWhole: true)
+                return await resume(true, writer, arrival, isWhole: true)
             }
             await end(writer, isWhole: outcome == .whole && !Task.isCancelled)
             if let rest = arrival.unfinished() { await linger(rest.surrender()) }
@@ -225,12 +225,9 @@
                 headers.remove(.connection)
                 headers.append(keepAlive)
             }
-            let length: IETF.RFC.`9112`.Message.Body.Length =
-                if coded { .chunked } else if let stated { .length(Cardinal(UInt(clamping: stated))) } else { .untilClose }
             let head = IETF.RFC.`9112`.Response.Head(
                 line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: answer.status, reason: answer.reason),
-                headers: headers,
-                length: length
+                headers: headers
             )
             guard let bytes = bytes(of: head) else { return nil }
             return Framing(head: bytes, coded: coded, stated: delivery.content ? stated : nil, ending: ending, trailers: trailers)
@@ -243,39 +240,29 @@
             keeping: Bool
         ) async where Reader.End == Void {
             var messages = messages
+            var isSending = true
             if keeping {
                 do throws(Messages<Reader>.Failure) {
-                    switch try await messages.next() {
-                    case .begun where arrival.isAnswered:
+                    let event = try await messages.next()
+                    if case .begun = event, arrival.isAnswered {
                         arrival.restore(messages)
                         return
-
-                    case nil:
-                        pump.cancel()
-                        arrival.abandon()
-                        await messages.surrender().close()
-                        return
-
-                    default:
-                        arrival.abandon()
                     }
+                    if case nil = event { isSending = false }
                 } catch {
                     if Task.isCancelled {
                         arrival.restore(messages)
                         return
                     }
-                    pump.cancel()
-                    arrival.abandon()
-                    await messages.surrender().close()
-                    return
+                    isSending = false
                 }
             }
             var discarded = Stream.Messages(messages.surrender(), Discard(), limit: Cardinal(UInt(4096)))
-            while true {
+            while isSending {
                 do throws(Stream.Messages<Stream.Prefixed<Reader>, Discard>.Failure) {
-                    guard try await discarded.next() != nil else { break }
+                    isSending = try await discarded.next() != nil
                 } catch {
-                    break
+                    isSending = false
                 }
             }
             pump.cancel()
