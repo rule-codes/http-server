@@ -10,6 +10,8 @@
             let reason: String
         }
 
+        static let reviewed = "27 December 2026, the differences, by a Claude Code session that did not write them"
+
         static let differences: [Difference] = [
             Difference(
                 input: #"GET /\nHTTP/1.1\r\n\r\n"#,
@@ -99,7 +101,7 @@
                 input: #"GET / HTTP/1.1\r\nHost: whatever\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n\x00"#,
                 references: ["node", "nginx", "apache"],
                 section: "RFC 9112 §9.3",
-                reason: "The first request is complete and is answered; the byte behind it begins a next request that never ends, and gets no answer of its own here."
+                reason: "The byte behind the first request can begin no request, so RFC 9112 §2.2 asks for the status 400 (a SHOULD); this server does not give it yet and waits for the line to end."
             ),
         ]
     }
