@@ -99,9 +99,10 @@
             ),
             Difference(
                 input: #"GET / HTTP/1.1\r\nHost: whatever\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n\x00"#,
-                references: ["node", "nginx", "apache"],
-                section: "RFC 9112 §9.3",
-                reason: "The byte behind the first request can begin no request, so RFC 9112 §2.2 asks for the status 400 (a SHOULD); this server does not give it yet and waits for the line to end."
+                references: ["go", "node", "apache"],
+                section: "RFC 9112 §2.2",
+                reason:
+                    "The first request is answered, and the byte behind it, which no method holds, is refused at once. Go waits for the end of that line, node sends the refusal alone, and Apache sends nothing while the line is unfinished."
             ),
         ]
     }
