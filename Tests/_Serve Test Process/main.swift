@@ -1,4 +1,7 @@
 #if Socket && !os(Windows)
+    #if os(Linux)
+        import Glibc
+    #endif
     import Byte
     import HTTP
     import HTTP_Server
@@ -74,7 +77,33 @@
         return responder
     }
 
+    #if os(Linux)
+        func idle() -> HTTP.Server.Responder {
+            var allowed = rlimit()
+            if unsafe getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &allowed) == 0 {
+                allowed.rlim_cur = allowed.rlim_max
+                _ = unsafe setrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &allowed)
+            }
+            var responder = HTTP.Server.Responder(
+                log: { event in if case .started(_, let port) = event { say("process \(getpid()) port \(port)") } },
+                answer: { _ -> IETF.RFC.`9110`.Message.Response<[Byte]> in
+                    IETF.RFC.`9110`.Message.Response(status: .ok, content: [Byte](utf8: "here"))
+                }
+            )
+            responder.limits.connections = 20_000
+            responder.limits.head = .seconds(600)
+            responder.limits.silence = .seconds(600)
+            return responder
+        }
+    #endif
+
     let host = try IETF.RFC.`3986`.URI.Host("127.0.0.1")
+    #if os(Linux)
+        if CommandLine.arguments.contains("idle") {
+            try await idle().serve(host: host, port: .init(0))
+            exit(0)
+        }
+    #endif
     if CommandLine.arguments.contains("multiplex") {
         try await multiplexing().serve(host: host, port: .init(0))
     } else if CommandLine.arguments.contains("run") {
