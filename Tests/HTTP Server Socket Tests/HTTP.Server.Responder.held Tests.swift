@@ -247,7 +247,7 @@
             responder.clock = clock
             var slow = Served(by: responder)
             try await slow.send("GET")
-            await clock.awaits(60)
+            await clock.awaits(60, times: 2)
             await clock.advance(60)
             #expect(try await slow.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 408"))
             #expect(events.all.isEmpty)
