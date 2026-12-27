@@ -185,7 +185,7 @@
                 let spent = clock.spent(since: start)
                 state.withLock { $0.waited = HTTP.Server.Responder.sum($0.waited, spent) }
             }
-            return try await clock.limited(to: left.map { min(pause, $0) } ?? pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
+            return try await clock.within(left.map { min(pause, $0) } ?? pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
                 try await HTTP.Server.Responder.event(of: &messages)
             }
         }

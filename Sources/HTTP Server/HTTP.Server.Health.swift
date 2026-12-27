@@ -55,7 +55,7 @@ extension HTTP.Server.Health {
 extension HTTP.Server.Probe {
     func failure() async -> String? {
         do {
-            return try await ContinuousClock().within(min(deadline, HTTP.Server.longest)) { () async throws(CancellationError) in
+            return try await ContinuousClock().within(deadline) { () async throws(CancellationError) in
                 let reason = await examine()
                 if Task.isCancelled { throw CancellationError() }
                 return reason

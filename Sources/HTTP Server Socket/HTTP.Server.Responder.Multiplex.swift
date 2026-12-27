@@ -143,7 +143,7 @@
                     state.idler = idler
                     return nil
                 }
-                if let left { return .at(clock.instant(after: left)) }
+                if let left { return clock.deadline(in: left) }
                 await idle.ended()
             }
             return .never
@@ -209,7 +209,7 @@
             let start = clock.now
             var isLate = false
             do throws(Clock.Interruption<CancellationError>) {
-                try await clock.limited(to: left) { () async throws(CancellationError) in
+                try await clock.within(left) { () async throws(CancellationError) in
                     await arrived.ended()
                     if Task.isCancelled { throw CancellationError() }
                 }
@@ -261,7 +261,7 @@
             guard var taken = change({ $0.send(pieces, on: id) }) else { return .gone }
             while true {
                 do throws(Clock.Interruption<CancellationError>) {
-                    try await responder.clock.limited(to: responder.limits.write) { [taken] () async throws(CancellationError) in
+                    try await responder.clock.within(responder.limits.write) { [taken] () async throws(CancellationError) in
                         for await _ in taken { return }
                         throw CancellationError()
                     }

@@ -12,7 +12,7 @@
             var rest = bytes[...]
             while !rest.isEmpty {
                 let part = rest.prefix(Self.piece)
-                try await clock.limited(to: limits.write) { () async throws(Writer.Failure) in try await writer.write(part.span) }
+                try await clock.within(limits.write) { () async throws(Writer.Failure) in try await writer.write(part.span) }
                 rest = rest.dropFirst(Self.piece)
             }
         }
@@ -30,7 +30,7 @@
             guard isWhole else { return await writer.close() }
             var held: Writer? = consume writer
             do throws(Clock.Interruption<Writer.Failure>) {
-                try await clock.limited(to: limits.write) { () async throws(Writer.Failure) in try await held.take()?.finish() }
+                try await clock.within(limits.write) { () async throws(Writer.Failure) in try await held.take()?.finish() }
             } catch {}
         }
     }

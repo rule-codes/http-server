@@ -28,45 +28,10 @@
     "writer": 9931
   },
   {
-    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift instant index",
-    "digest": "5c4ea2476842a646-8b95f7d149519998",
-    "claim": "safe",
-    "reason": "The duration is `max(.zero, min(limit, HTTP.Server.longest))`, so it is from zero to 3,155,760,000 seconds, a century, whatever the limit is. The clock of a responder is ContinuousClock, since `clock` is a package property that only tests set, and its instants count from the start of the machine.",
-    "writer": 9931
-  },
-  {
     "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift spent index",
     "digest": "4cfcf55ac836e207-f48a3711ae4de09c",
     "claim": "safe",
     "reason": "Every caller hands over an instant it has read from the same clock just before: `let start = clock.now` in Arrival.awaited, Multiplex.wait and Responder.elapsed. The distance is the time a connection has lasted.",
-    "writer": 9931
-  },
-  {
-    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift pause call",
-    "digest": "846eb698f89fbc5d-df0d598e3071cea7",
-    "claim": "safe",
-    "reason": "The instant is instant(after:), which is from now to a century from now, whatever the limit is.",
-    "writer": 9931
-  },
-  {
-    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift limited call",
-    "digest": "aace54bab07298d9-7a165c2925ccc49d",
-    "claim": "safe",
-    "reason": "Every caller hands over an instant that instant(after:) has made, or the smaller of two such: limited(to:) here, linger(_:on:) and arriving(_:first:on:) in HTTP.Server.Responder.rest.swift. It is at most a century from now.",
-    "writer": 9931
-  },
-  {
-    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.swift read call",
-    "digest": "7917074e28931d58-31b5e0f91f8b8a31",
-    "claim": "safe",
-    "reason": "The closure for the deadline gives deadline(on:), which returns .never or .at(clock.instant(after: left)), and instant(after:) is from now to a century from now, whatever `left` is.",
-    "writer": 9931
-  },
-  {
-    "place": "Sources/HTTP Server/HTTP.Server.Health.swift failure call",
-    "digest": "8a3e1cb76f845f74-97e6fc1c84e1ddc1",
-    "claim": "safe",
-    "reason": "The limit is `min(deadline, HTTP.Server.longest)`, so at most a century after now. One below zero gives an instant before now, for which no sleep starts.",
     "writer": 9931
   },
   {

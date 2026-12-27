@@ -13,10 +13,6 @@ extension HTTP {
 }
 
 extension HTTP.Server {
-    package static let longest: Duration = .seconds(3_155_760_000)
-}
-
-extension HTTP.Server {
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         appended(forwarded, in: headers)
     }
