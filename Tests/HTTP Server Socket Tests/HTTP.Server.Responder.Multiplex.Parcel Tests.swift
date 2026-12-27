@@ -128,17 +128,35 @@
     }
 
     extension HTTP2.Source {
-        func chunks(_ dropped: Async.Gate) -> AsyncThrowingStream<[Byte], any Swift.Error> {
-            let leaving = Leaving(gate: dropped)
-            let asked = Async.Gate()
-            return AsyncThrowingStream {
-                let isFirst = withExtendedLifetime(leaving) { asked.open() }
-                if isFirst { return [Byte](utf8: "one") }
+        func chunks(_ dropped: Async.Gate) -> Chunks {
+            Chunks(source: self, leaving: Leaving(gate: dropped))
+        }
+
+        struct Chunks: AsyncSequence, Sendable {
+            let source: HTTP2.Source
+
+            let leaving: Leaving
+
+            func makeAsyncIterator() -> Iterator { Iterator(chunks: self) }
+        }
+    }
+
+    extension HTTP2.Source.Chunks {
+        struct Iterator: AsyncIteratorProtocol {
+            let chunks: HTTP2.Source.Chunks
+
+            var isFirst = true
+
+            mutating func next() async throws(`HTTP.Server.Answer.Chunks Tests`.Broken) -> [Byte]? {
+                if isFirst {
+                    isFirst = false
+                    return [Byte](utf8: "one")
+                }
                 for await _ in AsyncStream<Never>.makeStream().stream {}
-                switch self {
+                switch chunks.source {
                 case .going: return [Byte](utf8: "two")
                 case .ending: return nil
-                case .failing: throw `HTTP.Server.Answer.Chunks Tests`.Broken.midway
+                case .failing: throw .midway
                 }
             }
         }
