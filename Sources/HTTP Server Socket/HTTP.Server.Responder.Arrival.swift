@@ -67,13 +67,9 @@
 
         func next() async throws(HTTP.Server.Body.Error) -> [Byte]? {
             guard var messages = try take() else { return nil }
-            guard await invite() else {
-                await give(messages, .broken(nil))
-                throw .broken
-            }
             let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
             do throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) {
-                event = try await awaited(&messages, on: clock)
+                event = try await invite() ? awaited(&messages, on: clock) : nil
             } catch {
                 let cancelled = Task.isCancelled
                 let status: IETF.RFC.`9110`.Status? =
@@ -102,9 +98,10 @@
         }
 
         func drain() async {
-            guard var messages = state.withLock({ $0.expects ? nil : $0.messages.take() }) else { return }
-            let trailers = await discard(&messages, upTo: HTTP.Server.Responder.rest)
-            await give(messages, trailers.map(Progress.ended) ?? (isOver ? .arriving : .broken(nil)))
+            if var messages = state.withLock({ $0.messages.take() }) {
+                let trailers = await discard(&messages, upTo: HTTP.Server.Responder.rest)
+                await give(messages, trailers.map(Progress.ended) ?? .arriving)
+            }
         }
 
         func discard(_ messages: inout HTTP.Server.Responder.Messages<Reader>, upTo bound: Int) async -> IETF.RFC.`9110`.Message.Trailers? {
@@ -117,15 +114,14 @@
                     return nil
                 }
                 switch event {
-                case .body(let bytes):
-                    guard bytes.count <= room else { return nil }
+                case .body(let bytes) where bytes.count <= room:
                     room -= bytes.count
                     state.withLock { $0.count = Addition.saturating($0.count, bytes.count) }
 
                 case .end(let trailers):
                     return trailers
 
-                case .head, nil:
+                case .body, .head, nil:
                     return nil
                 }
             }
@@ -181,10 +177,10 @@
             }
         }
 
-        func end() -> AsyncStream<Never> {
-            let (stream, continuation) = AsyncStream<Never>.pair()
+        func end() -> AsyncStream<Void> {
+            let (stream, continuation) = AsyncStream<Void>.pair()
             state.withLock { state in
-                if case .arriving = state.progress { state.end = continuation } else { continuation.finish() }
+                if case .arriving = state.progress { state.end = continuation } else { continuation.yield() }
             }
             return stream
         }
@@ -231,16 +227,16 @@
                 state.expects = false
                 return state.writer.take()
             }
-            guard var writer = taken else { return false }
-            let proceed = HTTP.Server.Responder.proceed
-            do throws(Writer.Failure) {
-                try await writer.write(proceed.span)
-            } catch {
-                return false
+            if var writer = taken {
+                let proceed = HTTP.Server.Responder.proceed
+                do throws(Writer.Failure) {
+                    try await writer.write(proceed.span)
+                    var held: Writer? = consume writer
+                    state.withLock { $0.writer = held.take() }
+                    return true
+                } catch {}
             }
-            var held: Writer? = consume writer
-            state.withLock { $0.writer = held.take() }
-            return true
+            return false
         }
 
         private func count(_ more: Int) -> Bool {
@@ -255,7 +251,7 @@
             var held: HTTP.Server.Responder.Messages<Reader>? = consume messages
             let kept = state.withLock { state in
                 state.progress = progress
-                if case .arriving = progress {} else { state.end.take()?.finish() }
+                if case .arriving = progress {} else { state.end.take()?.yield() }
                 guard !state.sealed else { return false }
                 state.messages = held.take()
                 return true

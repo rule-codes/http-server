@@ -45,7 +45,7 @@
             _ change: Switch,
             _ run: Below<Reader, Writer>.Run,
             after head: [Byte],
-            during arrival: Arrival<Reader, Writer>,
+            over line: consuming Line<Reader, Writer>,
             _ id: Int,
             _ exchanges: Exchanges,
             method: IETF.RFC.`9110`.Method,
@@ -54,22 +54,17 @@
         ) async {
             let method = method.description
             let path = Self.logged(target)
-            guard var writer = arrival.writer() else { return }
-            guard let messages = arrival.messages() else {
-                await writer.close()
-                return
-            }
             let clock = ContinuousClock()
             do throws(Writer.Failure) {
-                try await writer.write(head.span)
+                try await line.writer.write(head.span)
             } catch {
-                await writer.close()
-                await messages.surrender().close()
+                await line.writer.close()
+                await line.messages.surrender().close()
                 return
             }
             log(.answered(method: method, path: path, status: change.kind.status.code, after: clock.now - started))
             let stop = exchanges.switched(id)
-            let connection = Stream.Duplex(reader: messages.surrender(), writer: writer)
+            let connection = Stream.Duplex(reader: line.messages.surrender(), writer: line.writer)
             if !(await run(connection, stop)) {
                 log(.cut(method: method, path: path, after: clock.now - started))
             }
@@ -118,7 +113,7 @@
                 feed.finish()
             }
             let watcher = Task {
-                for await _ in arrival.end() {}
+                for await _ in arrival.end() { break }
                 guard !Task.isCancelled, let messages = arrival.messages() else { return }
                 await Self.watch(messages, arrival, pump, keeping: keeping)
             }

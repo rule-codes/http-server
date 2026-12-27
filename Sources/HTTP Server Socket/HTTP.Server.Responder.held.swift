@@ -45,11 +45,7 @@
         ) async -> Line<Reader, Writer>? {
             let head: IETF.RFC.`9112`.Request.Head
             switch await arriving(&line.messages, first: first, on: clock) {
-            case .head(let next):
-                guard exchanges.busy(id) else {
-                    await line.close(by: self)
-                    return nil
-                }
+            case .head(let next) where exchanges.busy(id):
                 head = next
 
             case .multiplexed:
@@ -57,16 +53,12 @@
                 await multiplex(connection, below.facts(IETF.RFC.`9113`.Version.value), until: exchanges.switched(id))
                 return nil
 
-            case .refused(let status):
-                guard exchanges.busy(id) else {
-                    await line.close(by: self)
-                    return nil
-                }
+            case .refused(let status) where exchanges.busy(id):
                 if status != .requestTimeout { log(.refused(method: "", path: "")) }
                 await refuse(status, line.messages, line.writer)
                 return nil
 
-            case .gone:
+            case .head, .refused, .gone:
                 await line.close(by: self)
                 return nil
             }
@@ -91,8 +83,8 @@
                 if change.kind.refusal(method: method, headers: Self.headers(of: head)) != nil {
                     answered = .whole(Self.failure)
                 } else if let run = below.run(change.run), let opening = Self.head(of: change) {
-                    guard await isRead(arrival) else { break }
-                    await hand(change, run, after: opening, during: arrival, id, exchanges, method: method, target: head.line.target.semantic, since: started)
+                    guard await isRead(arrival), let writer = arrival.writer(), let messages = arrival.messages() else { break }
+                    await hand(change, run, after: opening, over: Line(messages: messages, writer: writer), id, exchanges, method: method, target: head.line.target.semantic, since: started)
                     return nil
                 } else {
                     log(.refused(method: method.description, path: path))

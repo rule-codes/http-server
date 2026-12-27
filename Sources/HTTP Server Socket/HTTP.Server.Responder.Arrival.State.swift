@@ -14,7 +14,7 @@
             var over = false
             var expects: Bool
             var sealed = false
-            var end: AsyncStream<Never>.Continuation?
+            var end: AsyncStream<Void>.Continuation?
             var answered = false
             var abandoned = false
         }

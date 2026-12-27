@@ -12,6 +12,8 @@
     import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import Stream
+    import Stream_Test_Support
     import Synchronization
     import Testing
 
@@ -446,6 +448,130 @@
                 var iterator = try #require(kept.withLock { $0 }).makeAsyncIterator()
                 await #expect(throws: HTTP.Server.Body.Error.closed) { try await iterator.next() }
             }
+        }
+
+        typealias Piece = Result<[Byte]?, HTTP.Server.Body.Error>
+
+        static func reading(_ body: HTTP.Server.Body?) async -> Piece {
+            var iterator = body?.makeAsyncIterator()
+            do throws(HTTP.Server.Body.Error) { return .success(try await iterator?.next()) } catch { return .failure(error) }
+        }
+
+        @Test(arguments: [
+            ("Content-Length: 6\r\n\r\nhello!", HTTP.Server.Body.Error.tooLong(limit: 5)),
+            ("Transfer-Encoding: chunked\r\n\r\nzz\r\n", .broken),
+        ])
+        func `a body that failed fails again in the same way`(body: String, failure: HTTP.Server.Body.Error) async throws {
+            let told = Async.Promise<[Piece]>()
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 5 },
+                log: { _ in },
+                arriving: { request in
+                    told.fulfill([await Self.reading(request.content), await Self.reading(request.content)])
+                    return .whole(plain("late."))
+                }
+            )
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\n\(body)")
+            #expect(await told.value() == [.failure(failure), .failure(failure)])
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test
+        func `a second read while the first one waits is refused, and the first gets its piece`() async throws {
+            let clock = Moved()
+            let refused = Async.Gate()
+            let told = Async.Promise<[Piece]>()
+            var responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { request in
+                    let first = Task { await Self.reading(request.content) }
+                    await clock.awaits(20)
+                    let second = await Self.reading(request.content)
+                    refused.open()
+                    told.fulfill([await first.value, second])
+                    return .whole(plain("done."))
+                }
+            )
+            responder.clock = clock
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\n")
+            await refused.wait()
+            try await served.send("hello")
+            #expect(await told.value() == [.success([Byte](utf8: "hello")), .failure(.closed)])
+            #expect(try await served.read(until: "done.").hasPrefix("HTTP/1.1 200"))
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test
+        func `an answer given while its body is still being read is not sent, and the connection is cut`() async throws {
+            let clock = Moved()
+            let told = Async.Promise<Piece>()
+            var responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { request in
+                    Task { told.fulfill(await Self.reading(request.content)) }
+                    await clock.awaits(20)
+                    return .whole(plain("late."))
+                }
+            )
+            responder.clock = clock
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\n")
+            await #expect(throws: Stream.Memory.Failure.cut) { try await served.ended() }
+            await served.task.value
+            try await served.send("hello")
+            #expect(await told.value() == .success([Byte](utf8: "hello")))
+        }
+
+        @Test
+        func `an answer given while the client is still being told to continue is not sent`() async throws {
+            let release = Async.Gate()
+            let told = Async.Promise<Piece>()
+            let responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { request in
+                    Task { told.fulfill(await Self.reading(request.content)) }
+                    await release.wait()
+                    return .whole(plain("late."))
+                }
+            )
+            var served = Served(by: responder, capacity: 1)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n")
+            let start = try await served.read(until: "H")
+            release.open()
+            await served.task.value
+            let rest = try await served.read(until: "\r\n\r\n")
+            #expect(start + rest == "HTTP/1.1 100 Continue\r\n\r\n")
+            try await served.send("h")
+            #expect(await told.value() == .success([Byte](utf8: "h")))
+            await #expect(throws: Stream.Memory.Failure.cut) { try await served.ended() }
+        }
+
+        @Test
+        func `a client that is told to continue and no longer reads breaks its body, and the connection ends`() async throws {
+            let (arrived, release) = (Async.Gate(), Async.Gate())
+            let events = Events()
+            let told = Async.Promise<Piece>()
+            let responder = HTTP.Server.Responder(
+                log: events.log,
+                arriving: { request in
+                    arrived.open()
+                    await release.wait()
+                    told.fulfill(await Self.reading(request.content))
+                    return .whole(plain("late."))
+                }
+            )
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n")
+            await arrived.wait()
+            await served.client.reader.close()
+            release.open()
+            #expect(await told.value() == .failure(.broken))
+            await served.task.value
+            #expect(events.all.isEmpty)
         }
     }
 #endif
