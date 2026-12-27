@@ -113,17 +113,10 @@
                 } catch {
                     return nil
                 }
-                switch event {
-                case .body(let bytes) where bytes.count <= room:
-                    room -= bytes.count
-                    state.withLock { $0.count = Addition.saturating($0.count, bytes.count) }
-
-                case .end(let trailers):
-                    return trailers
-
-                case .body, .head, nil:
-                    return nil
-                }
+                if case .end(let trailers) = event { return trailers }
+                guard case .body(let bytes) = event, bytes.count <= room else { return nil }
+                room -= bytes.count
+                state.withLock { $0.count = Addition.saturating($0.count, bytes.count) }
             }
         }
 
