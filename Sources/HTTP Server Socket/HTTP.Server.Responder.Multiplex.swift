@@ -101,7 +101,7 @@
         func read<Reader: Stream.Reader & ~Copyable, Clocked: Clock.`Protocol`>(
             from reader: consuming Reader,
             on clock: Clocked
-        ) async where Reader.End == Void, Clocked.Duration == Duration {
+        ) async -> Stream.Prefixed<Reader>? where Reader.End == Void, Clocked.Duration == Duration {
             var frames = Stream.Messages(
                 reader,
                 Frames(multiplex: self),
@@ -109,7 +109,7 @@
                 piece: Cardinal(UInt(State.share))
             )
             var isOpen = true
-            while isOpen {
+            while isOpen, !Task.isCancelled {
                 do throws(Clock.Interruption<Stream.Messages<Reader, Frames>.Failure>) {
                     isOpen =
                         try await clock.within(
@@ -119,11 +119,16 @@
                             }
                         ) != nil
                 } catch {
-                    isOpen = if case .expired = error { isKept() } else { false }
+                    if case .expired = error { expire() } else { isOpen = Task.isCancelled }
                 }
             }
             cut()
-            await frames.surrender().close()
+            let rest = frames.surrender()
+            guard isOpen else {
+                await rest.close()
+                return nil
+            }
+            return rest
         }
 
         private func deadline<Clocked: Clock.`Protocol`>(
@@ -134,51 +139,19 @@
             while !Task.isCancelled {
                 let (idle, idler) = AsyncStream<Never>.pair()
                 let left = state.withLock { state -> Duration? in
+                    if state.stage == .running, let end = state.end { return HTTP.Server.Responder.difference(end, state.elapsed()) }
                     state.idler = idler
-                    guard let end = state.end, state.stage != .ending else { return nil }
-                    let left = HTTP.Server.Responder.difference(end, state.elapsed())
-                    return state.stage == .over ? min(left, HTTP.Server.Responder.silence) : left
+                    return nil
                 }
-                if let left {
-                    let instant = clock.instant(after: left)
-                    if await isLate(idle, by: instant, on: clock) { return .at(instant) }
-                } else {
-                    await idle.ended()
-                }
+                if let left { return .at(clock.instant(after: left)) }
+                await idle.ended()
             }
             return .never
         }
 
-        private func isLate<Clocked: Clock.`Protocol`>(
-            _ end: AsyncStream<Never>,
-            by instant: Clocked.Instant,
-            on clock: Clocked
-        ) async -> Bool where Clocked.Duration == Duration {
-            do throws(Clock.Interruption<CancellationError>) {
-                try await clock.limited(by: instant) { () async throws(CancellationError) in
-                    await end.ended()
-                    if Task.isCancelled { throw CancellationError() }
-                }
-            } catch {
-                if case .expired = error { return true }
-            }
-            return false
-        }
-
-        private func isKept() -> Bool {
+        private func expire() {
             change { state in
-                if state.stage == .running, state.end != nil { state.leave(.none) }
-                return state.stage != .over
-            }
-        }
-
-        func written() {
-            let rest = responder.deadline ?? HTTP.Server.Responder.deadline
-            change { state in
-                state.finish()
-                state.stage = .over
-                state.end = HTTP.Server.Responder.sum(state.elapsed(), rest)
-                state.idle()
+                if state.end != nil { state.leave(.none) }
             }
         }
     }
@@ -234,7 +207,15 @@
             by clock: Clocked
         ) async throws(HTTP.Server.Body.Error) where Clocked.Duration == Duration {
             let start = clock.now
-            let isLate = await isLate(arrived, by: clock.instant(after: left), on: clock)
+            var isLate = false
+            do throws(Clock.Interruption<CancellationError>) {
+                try await clock.limited(to: left) { () async throws(CancellationError) in
+                    await arrived.ended()
+                    if Task.isCancelled { throw CancellationError() }
+                }
+            } catch {
+                if case .expired = error { isLate = true }
+            }
             let spent = clock.spent(since: start)
             state.withLock { state in
                 state.exchanges[id]?.reader = nil
@@ -256,9 +237,8 @@
             while isWhole, let bytes = await outgoing() {
                 isWhole = await responder.isWritten(bytes, to: &writer)
             }
-            if !isWhole { cut() }
+            cut()
             await responder.end(writer, isWhole: isWhole && !Task.isCancelled)
-            written()
         }
 
         private func outgoing() async -> [Byte]? {

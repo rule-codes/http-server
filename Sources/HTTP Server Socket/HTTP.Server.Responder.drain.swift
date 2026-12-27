@@ -48,23 +48,27 @@
             }
             let reader = Ownership.Latch(connection.reader)
             let writer = Ownership.Latch(connection.writer)
+            let rest = Ownership.Latch<Stream.Prefixed<Reader>>()
             await withTaskCancellationHandler {
                 async let _: Void = Self.drain(multiplex, after: stop)
-                async let read: Void = read(reader, into: multiplex, on: clock)
-                if let writer = writer.take() { await multiplex.write(to: writer) }
-                await read
+                await withTaskGroup(of: Void.self) { group in
+                    group.addTask { [self] in await read(reader, into: multiplex, leaving: rest) }
+                    if let writer = writer.take() { await multiplex.write(to: writer) }
+                    group.cancelAll()
+                }
+                if let rest = rest.take() { await linger(rest) }
                 await multiplex.ended()
             } onCancel: {
                 multiplex.cut()
             }
         }
 
-        private func read<Reader: Stream.Reader & ~Copyable & Sendable, Clocked: Clock.`Protocol`>(
+        private func read<Reader: Stream.Reader & ~Copyable & Sendable>(
             _ reader: Ownership.Latch<Reader>,
             into multiplex: Multiplex,
-            on clock: Clocked
-        ) async where Reader.End == Void, Clocked.Duration == Duration {
-            if let reader = reader.take() { await multiplex.read(from: reader, on: clock) }
+            leaving rest: Ownership.Latch<Stream.Prefixed<Reader>>
+        ) async where Reader.End == Void {
+            if let reader = reader.take(), let left = await multiplex.read(from: reader, on: clock) { _ = rest.store(left) }
         }
 
         private static func drain(_ multiplex: Multiplex, after stop: AsyncStream<Never>) async {

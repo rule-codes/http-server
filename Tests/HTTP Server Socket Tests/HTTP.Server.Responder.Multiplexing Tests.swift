@@ -392,6 +392,8 @@
             await arrived.wait()
             client.served.shutdown.request()
             try await client.read { $0.goaway != nil }
+            client.isGreedy = false
+            try await client.settled()
             release.open()
             #expect(try await client.answer(on: id).text == "whole answer")
             try await client.read { _ in false }
@@ -409,6 +411,7 @@
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("/")
             _ = try await client.answer(on: id)
+            try await client.settled()
             await clock.awaits(75)
             client.served.shutdown.request()
             try await client.read { _ in false }

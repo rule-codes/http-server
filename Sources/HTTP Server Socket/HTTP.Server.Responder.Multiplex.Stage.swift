@@ -6,7 +6,6 @@
         enum Stage {
             case running
             case ending
-            case over
         }
     }
 #endif
