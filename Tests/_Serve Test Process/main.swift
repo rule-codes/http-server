@@ -61,9 +61,10 @@
             limit: { _ in 16 * 1024 * 1024 },
             log: { event in if case .started(_, let port) = event { say("port \(port)") } },
             arriving: { request in
-                switch request.target.reference {
+                let content = await content(request.content)
+                return switch request.target.reference {
                 case "/large": .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: large))
-                case "/echo": .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: await content(request.content)))
+                case "/echo": .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: content))
                 case "/stream": .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks()))
                 default: .whole(IETF.RFC.`9110`.Message.Response(status: .ok, content: [Byte](utf8: "here")))
                 }
