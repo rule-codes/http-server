@@ -1,0 +1,16 @@
+[
+  {
+    "place": "Sources/HTTP Server Folder/HTTP.Server.Assets.collect.swift HTTP.Server.Assets.asset unrun",
+    "digest": "4335494b176bad16",
+    "claim": "unreachable",
+    "reason": "collect(_:under:into:) alone calls asset(at:named:path:), with segments it wrote by percentEncode(_:allowing: .pathSegment): each byte that may not stand in a path segment, the slash included, is written as a percent sign and two digits. The compiler asks for the catch.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server/HTTP.Server.Site.swift HTTP.Server.Site.asset unrun",
+    "digest": "2eb39690960af60f",
+    "claim": "unreachable",
+    "reason": "found(_:) alone calls asset(_:), with the segments of a URI.Path, some of them, or those and Site.index, which is \"index.html\". A URI.Path holds only segments its initializer has accepted, so the same initializer does not throw for them. The compiler asks for the catch.",
+    "writer": 9931
+  }
+]

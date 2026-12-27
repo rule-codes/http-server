@@ -5,7 +5,7 @@
 
     extension Clock.`Protocol` where Duration == Swift.Duration {
         func instant(after limit: Duration) -> Instant {
-            now.advanced(by: min(limit, HTTP.Server.longest))
+            now.advanced(by: max(.zero, min(limit, HTTP.Server.longest)))
         }
 
         func spent(since start: Instant) -> Duration {

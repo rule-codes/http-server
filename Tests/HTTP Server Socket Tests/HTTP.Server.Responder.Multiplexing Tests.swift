@@ -244,15 +244,25 @@
             responder.clock = clock
             responder.deadline = nil
             responder.limits.write = .seconds(50)
+            responder.limits.silence = .seconds(1_000_000)
             var settings = HTTP2.Settings()
             settings.initialWindowSize = 0
             var client = try Multiplexed(by: responder, settings: settings)
             let id = try await client.ask("/slow")
             try await client.read { $0.streams[id]?.status != nil }
-            await clock.awaits(50)
-            await clock.advance(50)
+            var second = 0
+            var end: Int?
+            var isReset = false
+            while end == nil, !isReset {
+                await clock.advance(1)
+                try await client.settled()
+                second += 1
+                end = clock.awaited(in: 50...(second + 49))
+                isReset = client.streams[id]?.reset != nil
+            }
+            if let end { await clock.advance(max(0, end - second)) }
             #expect(try await client.answer(on: id).reset == .cancel)
-            #expect(events.all.contains(.cut(method: "GET", path: "/slow", after: .seconds(50))))
+            #expect(await events.holds { $0 == .cut(method: "GET", path: "/slow", after: .seconds(50)) })
             let next = try await client.ask("HEAD", "/")
             #expect(try await client.answer(on: next).status == "200")
             await client.close()

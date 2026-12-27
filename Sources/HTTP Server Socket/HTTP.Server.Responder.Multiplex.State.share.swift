@@ -7,7 +7,7 @@
     import IETF_RFC_9113
 
     extension HTTP.Server.Responder.Multiplex.State {
-        static let share = 16_384
+        static var share: Int { 16_384 }
 
         static let proceed = [
             IETF.RFC.`7541`.Field(

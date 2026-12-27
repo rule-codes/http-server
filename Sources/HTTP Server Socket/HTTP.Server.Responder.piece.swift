@@ -6,7 +6,7 @@
     import Stream
 
     extension HTTP.Server.Responder {
-        static let piece = 65_536
+        static var piece: Int { 65_536 }
 
         func write<Writer: Stream.Writer & ~Copyable & Sendable>(_ bytes: [Byte], to writer: inout Writer) async throws(Clock.Interruption<Writer.Failure>) {
             var rest = bytes[...]

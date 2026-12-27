@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Async_Promise
     import Async_Shutdown
     import Byte
     import Cardinal
@@ -441,6 +442,26 @@
             client.send(Self.request)
             #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
             running.cancel()
+            await running.value
+        }
+
+        @Test
+        func `a server asked to stop within a time below zero stops at once`() async throws {
+            let (arrived, cancelled) = (Async.Gate(), Async.Gate())
+            let responder = Self.unlimited { _ in
+                arrived.open()
+                for await _ in AsyncStream<Never>.makeStream().stream {}
+                cancelled.open()
+                return .whole(plain("never"))
+            }
+            let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
+            let running = Task { await listener.run(within: Duration(attoseconds: .min)) }
+            let client = try #require(Client(port: Int(listener.port.value)))
+            defer { client.close() }
+            client.send(Self.request)
+            await arrived.wait()
+            running.cancel()
+            await cancelled.wait()
             await running.value
         }
 
