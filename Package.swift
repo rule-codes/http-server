@@ -64,6 +64,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
         .package(url: "https://github.com/rule-codes/io", branch: "main"),
         .package(url: "https://github.com/rule-codes/ip-address", branch: "main"),
+        .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
         .package(
             url: "https://github.com/rule-codes/socket",
             branch: "main",
@@ -138,6 +139,7 @@ let package = Package(
                     condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Socket"])
                 ),
                 .product(name: "Ownership", package: "ownership", condition: .when(traits: ["Socket"])),
+                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Socket"])),
                 .product(name: "Socket", package: "socket", condition: .when(traits: ["Socket"])),
                 .product(name: "Socket Event", package: "socket", condition: .when(traits: ["Socket"])),
                 .product(name: "Socket IP Address", package: "socket", condition: .when(traits: ["Socket"])),
