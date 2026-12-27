@@ -17,6 +17,7 @@
             case .below: nil
             case .message(.message(.headSectionTooLong(IETF.RFC.`9112`.Message.Limits.default.startLine))): .uriTooLong
             case .limit, .message: .badRequest
+            case .overrun: .internalServerError
             }
         }
 
