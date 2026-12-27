@@ -109,7 +109,7 @@
                 feed.finish()
             }
             let watcher = Task {
-                for await _ in arrival.end() { break }
+                await arrival.end().ended()
                 guard !Task.isCancelled, let messages = arrival.messages() else { return }
                 await Self.watch(messages, arrival, pump, keeping: keeping)
             }

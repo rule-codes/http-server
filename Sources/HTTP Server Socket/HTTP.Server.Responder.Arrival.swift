@@ -170,10 +170,10 @@
             }
         }
 
-        func end() -> AsyncStream<Void> {
-            let (stream, continuation) = AsyncStream<Void>.pair()
+        func end() -> AsyncStream<Never> {
+            let (stream, continuation) = AsyncStream<Never>.pair()
             state.withLock { state in
-                if case .arriving = state.progress { state.end = continuation } else { continuation.yield() }
+                if case .arriving = state.progress { state.end = continuation } else { continuation.finish() }
             }
             return stream
         }
@@ -244,7 +244,7 @@
             var held: HTTP.Server.Responder.Messages<Reader>? = consume messages
             let kept = state.withLock { state in
                 state.progress = progress
-                if case .arriving = progress {} else { state.end.take()?.yield() }
+                if case .arriving = progress {} else { state.end.take()?.finish() }
                 guard !state.sealed else { return false }
                 state.messages = held.take()
                 return true
