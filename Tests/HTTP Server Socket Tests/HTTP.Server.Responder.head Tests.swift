@@ -236,15 +236,15 @@
             await served.task.value
         }
 
-        @Test
-        func `a client that ends its side while an answer waits for a chunk ends the stream`() async throws {
+        @Test(arguments: [get, "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"], [false, true])
+        func `a client that ends or cuts its side while an answer waits for a chunk ends the stream`(request: String, isCut: Bool) async throws {
             let ended = Async.Gate()
             let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
             feed.onTermination = { _ in ended.open() }
             var served = Served(by: Self.streaming { Streamed(status: .ok, content: .init(chunks)) })
-            try await served.send(Self.get)
+            try await served.send(request)
             _ = try await served.read(until: "\r\n\r\n")
-            try await served.client.writer.finish()
+            if isCut { await served.client.writer.close() } else { try await served.client.writer.finish() }
             await ended.wait()
             await served.task.value
         }

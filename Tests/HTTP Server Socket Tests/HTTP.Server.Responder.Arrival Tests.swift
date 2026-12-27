@@ -526,8 +526,11 @@
             #expect(await told.value() == .success([Byte](utf8: "hello")))
         }
 
-        @Test
-        func `an answer given while the client is still being told to continue is not sent`() async throws {
+        @Test(arguments: [
+            HTTP.Server.Answer.whole(plain("late.")),
+            .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: HTTP.Server.Answer.Chunks(AsyncStream { nil }))),
+        ])
+        func `an answer given while the client is still being told to continue is not sent`(answer: HTTP.Server.Answer) async throws {
             let release = Async.Gate()
             let told = Async.Promise<Piece>()
             let responder = HTTP.Server.Responder(
@@ -535,7 +538,7 @@
                 arriving: { request in
                     Task { told.fulfill(await Self.reading(request.content)) }
                     await release.wait()
-                    return .whole(plain("late."))
+                    return answer
                 }
             )
             var served = Served(by: responder, capacity: 1)
@@ -548,6 +551,25 @@
             try await served.send("h")
             #expect(await told.value() == .success([Byte](utf8: "h")))
             await #expect(throws: Stream.Memory.Failure.cut) { try await served.ended() }
+        }
+
+        @Test
+        func `a connection cut in the middle of a body breaks it and gets no answer`() async throws {
+            let events = Events()
+            let told = Async.Promise<[Piece]>()
+            let responder = HTTP.Server.Responder(
+                log: events.log,
+                arriving: { request in
+                    told.fulfill([await Self.reading(request.content), await Self.reading(request.content)])
+                    return .whole(plain("late."))
+                }
+            )
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhe")
+            await served.client.writer.close()
+            #expect(await told.value() == [.success([Byte](utf8: "he")), .failure(.broken)])
+            await served.task.value
+            #expect(events.all.isEmpty)
         }
 
         @Test

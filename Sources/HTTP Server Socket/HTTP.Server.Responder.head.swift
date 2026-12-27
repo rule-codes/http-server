@@ -11,17 +11,13 @@
     extension HTTP.Server.Responder {
         func isRead<Reader: Stream.Reader & ~Copyable & Sendable, Writer: Stream.Writer & ~Copyable & Sendable>(_ arrival: Arrival<Reader, Writer>) async -> Bool {
             do {
-                return try await bounded { () async throws(CancellationError) -> Bool in
-                    do throws(HTTP.Server.Body.Error) {
-                        while try await arrival.next() != nil {}
-                    } catch {
-                        return false
-                    }
-                    return true
+                try await bounded { () async throws(HTTP.Server.Body.Error) in
+                    while try await arrival.next() != nil {}
                 }
             } catch {
                 return false
             }
+            return true
         }
 
         static func head(of change: Switch) -> [Byte]? {
