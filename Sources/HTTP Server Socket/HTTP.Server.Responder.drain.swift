@@ -29,8 +29,7 @@
             let connection = Ownership.Latch(connection)
             await converse { exchanges in
                 exchanges.start { [self] id in
-                    guard let connection = connection.take() else { return }
-                    await multiplex(connection, facts, until: exchanges.switched(id))
+                    if let connection = connection.take() { await multiplex(connection, facts, until: exchanges.switched(id)) }
                 }
             }
         }
@@ -65,12 +64,11 @@
             into multiplex: Multiplex,
             on clock: Clocked
         ) async where Reader.End == Void, Clocked.Duration == Duration {
-            guard let reader = reader.take() else { return }
-            await multiplex.read(from: reader, on: clock)
+            if let reader = reader.take() { await multiplex.read(from: reader, on: clock) }
         }
 
         private static func drain(_ multiplex: Multiplex, after stop: AsyncStream<Never>) async {
-            for await _ in stop {}
+            await stop.ended()
             if !Task.isCancelled { multiplex.drain() }
         }
 

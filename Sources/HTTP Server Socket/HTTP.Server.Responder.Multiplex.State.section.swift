@@ -89,27 +89,28 @@
             let id = headers.stream
             guard headers.end == .ended else { return fault(id, .protocol) }
             do throws(IETF.RFC.`9113`.Error) {
-                let trailers = try IETF.RFC.`9110`.Message.Trailers(Self.section(headers))
-                if exchanges[id]?.isArriving ?? false { exchanges[id]?.progress = .ended(trailers) }
+                exchanges[id]?.end(try IETF.RFC.`9110`.Message.Trailers(Self.section(headers)))
             } catch {
                 return fault(id, .protocol)
             }
-            guard !(exchanges[id]?.isWrong ?? false) else { return fault(id, .protocol) }
-            exchanges[id]?.reader.take()?.finish()
+            guard exchanges[id]?.isWrong != true else { return fault(id, .protocol) }
+            arrived(on: id)
         }
 
         private mutating func receive(_ data: IETF.RFC.`9113`.Frame.Data) {
             let id = data.stream
-            guard let exchange = exchanges[id] else { return credit(data.size) }
-            exchanges[id]?.count = Addition.saturating(exchange.count, data.bytes.count)
-            if data.end == .ended, exchange.isArriving { exchanges[id]?.progress = .ended([]) }
-            guard !(exchanges[id]?.isWrong ?? false) else {
+            exchanges[id]?.arrive(data)
+            guard exchanges[id]?.isWrong != true else {
                 credit(data.size)
                 return fault(id, .protocol)
             }
             exchanges[id]?.arrived.append(contentsOf: data.bytes)
-            exchanges[id]?.reader.take()?.finish()
+            arrived(on: id)
             credit(data.size - data.bytes.count, on: id)
+        }
+
+        private mutating func arrived(on id: IETF.RFC.`9113`.Stream.ID) {
+            if let reader = exchanges[id]?.reader.take() { signals.append(.ended(reader)) }
         }
 
         private static func section(

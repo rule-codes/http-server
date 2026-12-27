@@ -12,7 +12,7 @@
 
     extension HTTP.Server.Responder {
         final class Multiplex: Sendable {
-            // SAFETY: the connection's reader and writer, the task of each stream and a cancellation, which is synchronous, change the streams, their windows and what waits for them in one step each; no call waits while it holds the lock.
+            // SAFETY: the connection's reader and writer, the task of each stream and a cancellation, which is synchronous, change the streams, their windows and what waits for them in one step each; no call waits while it holds the lock, and change(_:) wakes and cancels tasks only once it is free, for a cancellation holds the lock of its task while it waits for this one.
             let state: Mutex<State>
 
             let responder: HTTP.Server.Responder
@@ -52,19 +52,26 @@
     extension HTTP.Server.Responder.Multiplex {
         static let held = Cardinal(UInt(16_793_600))
 
+        private func change<Value: Sendable>(_ body: (inout State) -> Value) -> Value {
+            let (value, signals) = state.withLock { state in
+                let value = body(&state)
+                defer { state.signals = [] }
+                return (value, state.signals)
+            }
+            for signal in signals { signal.send() }
+            return value
+        }
+
         func drain() {
-            state.withLock { $0.drain() }
+            change { $0.drain() }
         }
 
         func cut() {
-            state.withLock { $0.finish() }
+            change { $0.finish() }
         }
 
         func finished(_ id: IETF.RFC.`9113`.Stream.ID) {
-            state.withLock { state in
-                state.tasks[id] = nil
-                if state.exchanges[id] != nil { state.reset(id, .internal) }
-            }
+            state.withLock { $0.tasks[id] = nil }
         }
 
         func ended() async {
@@ -72,7 +79,7 @@
         }
 
         func reset(_ id: IETF.RFC.`9113`.Stream.ID, _ code: IETF.RFC.`9113`.Error.Code) {
-            state.withLock { $0.reset(id, code) }
+            change { $0.reset(id, code) }
         }
 
         func isOpen(_ id: IETF.RFC.`9113`.Stream.ID) -> Bool {
@@ -82,7 +89,7 @@
 
     extension HTTP.Server.Responder.Multiplex {
         func receive(_ input: borrowing Span<Byte>) -> Int {
-            let (taken, refusals) = state.withLock { state in
+            let (taken, refusals) = change { state in
                 let taken = state.receive(input, for: self)
                 defer { state.refusals = 0 }
                 return (taken, state.refusals)
@@ -125,25 +132,41 @@
             -> Clock.Deadline<Clocked.Instant> where Clocked.Duration == Duration
         {
             while !Task.isCancelled {
-                let waiting = state.withLock { state -> Waiting in
-                    if let end = state.end, state.stage != .ending {
-                        let left = HTTP.Server.Responder.difference(end, state.elapsed())
-                        return .within(state.stage == .over ? min(left, HTTP.Server.Responder.silence) : left)
-                    }
-                    let (idle, idler) = AsyncStream<Never>.pair()
+                let (idle, idler) = AsyncStream<Never>.pair()
+                let left = state.withLock { state -> Duration? in
                     state.idler = idler
-                    return .wait(idle)
+                    guard let end = state.end, state.stage != .ending else { return nil }
+                    let left = HTTP.Server.Responder.difference(end, state.elapsed())
+                    return state.stage == .over ? min(left, HTTP.Server.Responder.silence) : left
                 }
-                switch waiting {
-                case .within(let left): return .at(clock.instant(after: left))
-                case .wait(let idle): for await _ in idle {}
+                if let left {
+                    let instant = clock.instant(after: left)
+                    if await isLate(idle, by: instant, on: clock) { return .at(instant) }
+                } else {
+                    await idle.ended()
                 }
             }
             return .never
         }
 
+        private func isLate<Clocked: Clock.`Protocol`>(
+            _ end: AsyncStream<Never>,
+            by instant: Clocked.Instant,
+            on clock: Clocked
+        ) async -> Bool where Clocked.Duration == Duration {
+            do throws(Clock.Interruption<CancellationError>) {
+                try await clock.limited(by: instant) { () async throws(CancellationError) in
+                    await end.ended()
+                    if Task.isCancelled { throw CancellationError() }
+                }
+            } catch {
+                if case .expired = error { return true }
+            }
+            return false
+        }
+
         private func isKept() -> Bool {
-            state.withLock { state in
+            change { state in
                 if state.stage == .running, state.end != nil { state.leave(.none) }
                 return state.stage != .over
             }
@@ -151,11 +174,11 @@
 
         func written() {
             let rest = responder.deadline ?? HTTP.Server.Responder.deadline
-            state.withLock { state in
+            change { state in
                 state.finish()
                 state.stage = .over
                 state.end = HTTP.Server.Responder.sum(state.elapsed(), rest)
-                state.idler.take()?.finish()
+                state.idle()
             }
         }
     }
@@ -193,7 +216,7 @@
         {
             while true {
                 if Task.isCancelled { throw .cancelled }
-                switch state.withLock({ $0.read(id, upTo: limit, responder.limits) }) {
+                switch change({ $0.read(id, upTo: limit, responder.limits) }) {
                 case .bytes(let bytes): return bytes
                 case .ended: return nil
                 case .failed(let error): throw error
@@ -211,20 +234,12 @@
             by clock: Clocked
         ) async throws(HTTP.Server.Body.Error) where Clocked.Duration == Duration {
             let start = clock.now
-            var isLate = false
-            do throws(Clock.Interruption<CancellationError>) {
-                try await clock.limited(to: left) { () async throws(CancellationError) in
-                    for await _ in arrived {}
-                    if Task.isCancelled { throw CancellationError() }
-                }
-            } catch {
-                if case .expired = error { isLate = true }
-            }
+            let isLate = await isLate(arrived, by: clock.instant(after: left), on: clock)
             let spent = clock.spent(since: start)
             state.withLock { state in
                 state.exchanges[id]?.reader = nil
                 state.exchanges[id]?.wait(for: spent)
-                if isLate, state.exchanges[id]?.isArriving ?? false {
+                if isLate, state.exchanges[id]?.isArriving == true {
                     state.exchanges[id]?.progress = .late
                 }
             }
@@ -248,10 +263,10 @@
 
         private func outgoing() async -> [Byte]? {
             while true {
-                switch state.withLock({ $0.write() }) {
+                switch change({ $0.write() }) {
                 case .bytes(let bytes): return bytes
                 case .ended: return nil
-                case .wait(let woken): for await _ in woken {}
+                case .wait(let woken): await woken.ended()
                 }
                 if Task.isCancelled { cut() }
             }
@@ -263,7 +278,7 @@
         ) async
             -> HTTP.Server.Responder.Outcome
         {
-            guard var taken = state.withLock({ $0.send(pieces, on: id) }) else { return .gone }
+            guard var taken = change({ $0.send(pieces, on: id) }) else { return .gone }
             while true {
                 do throws(Clock.Interruption<CancellationError>) {
                     try await responder.clock.limited(to: responder.limits.write) { [taken] () async throws(CancellationError) in
@@ -273,7 +288,7 @@
                     return .whole
                 } catch {
                     guard case .expired = error, isOpen(id) else { return .gone }
-                    guard let more = state.withLock({ $0.moved(on: id) }) else {
+                    guard let more = change({ $0.moved(on: id) }) else {
                         reset(id, .cancel)
                         return .expired
                     }

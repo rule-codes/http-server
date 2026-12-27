@@ -7,6 +7,8 @@
     import HTTP_Server_Socket
     import IETF_RFC_9110
     import IETF_RFC_9113
+    import Stream
+    import Stream_Test_Support
     import Testing
 
     @Suite struct `HTTP.Server.Responder.Multiplexing Tests` {
@@ -236,11 +238,17 @@
             await client.close()
         }
 
-        @Test
-        func `an answer whose reader opens no window is reset after its time, and the connection goes on`() async throws {
+        @Test(arguments: [false, true])
+        func `an answer whose reader opens no window is reset after its time, and the connection goes on`(isStreamed: Bool) async throws {
             let clock = Moved()
             let events = Events()
-            var responder = HTTP.Server.Responder(log: events.log, answer: { request in plain(request.method == .get ? "here" : "") })
+            var responder = HTTP.Server.Responder(
+                log: events.log,
+                answer: { request in
+                    let text = request.method == .get ? "here" : ""
+                    return isStreamed ? .streamed(.init(status: .ok, content: `HTTP.Server.Answer.Chunks Tests`.source([text]))) : .whole(plain(text))
+                }
+            )
             responder.clock = clock
             responder.deadline = nil
             responder.limits.write = .seconds(50)
@@ -291,6 +299,160 @@
             }
             #expect(try await client.answer(on: id).text == large)
             await client.close()
+        }
+
+        @Test
+        func `settings that HTTP2 does not allow end each connection at once, and the log says so`() async throws {
+            let events = Events()
+            var responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") })
+            responder.multiplexing.settings.initialWindowSize = .max
+            let client = try Multiplexed(by: responder)
+            await client.served.task.value
+            #expect(events.all == [.refused(method: "", path: "")])
+            await client.close()
+        }
+
+        @Test
+        func `a widening that the window of a connection cannot hold is left out`() async throws {
+            var responder = Self.limited { _ in }
+            responder.multiplexing.widening = HTTP2.Frame.Window.Increment(rawValue: 0x7FFF_FFFF)
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("/")
+            #expect(try await client.answer(on: id).text == "here")
+            let window = client.engine.sendingWindow(of: .connection)
+            #expect(window?.available == 65_535)
+            await client.close()
+        }
+
+        @Test(arguments: [(29, false), (30, true)])
+        func `requests that must be refused are counted anew after each period`(wait: Int, goesOn: Bool) async throws {
+            let clock = Moved()
+            var responder = Self.limited { $0.resets = 3 }
+            responder.clock = clock
+            var client = try Multiplexed(by: responder)
+            for count in 1...6 {
+                if client.goaway != nil { break }
+                let id = try await client.ask("/", [("connection", "close")])
+                try await client.read { $0.streams[id]?.reset != nil }
+                try await client.settled()
+                if count == 3 { await clock.advance(wait) }
+            }
+            let goaway = client.goaway
+            #expect((goaway == nil) == goesOn)
+            await client.close()
+        }
+
+        @Test
+        func `each request that must be refused is logged once`() async throws {
+            let events = Events()
+            var client = try Multiplexed(by: HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") }))
+            for count in 1...2 {
+                let id = try await client.ask("/", [("connection", "close")])
+                #expect(try await client.answer(on: id).reset == .protocol)
+                try await client.settled()
+                #expect(events.all == Array(repeating: .refused(method: "", path: ""), count: count))
+            }
+            await client.close()
+        }
+
+        @Test
+        func `an answer that takes longer than its deadline becomes 503`() async throws {
+            let clock = Moved()
+            let events = Events()
+            var responder = HTTP.Server.Responder(
+                deadline: .seconds(10),
+                log: events.log,
+                answer: { _ in
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
+                    return plain("late")
+                }
+            )
+            responder.clock = clock
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("/slow?a=b")
+            await clock.awaits(10)
+            await clock.advance(10)
+            #expect(try await client.answer(on: id).status == "503")
+            #expect(events.all.count == 1)
+            #expect(events.all.contains { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
+            await client.close()
+        }
+
+        @Test(arguments: [(Duration?.none, Duration.seconds(1)), (.milliseconds(500), .milliseconds(500))])
+        func `a connection that has said goodbye ends after a second, or its deadline if that is shorter, although its client stays`(
+            deadline: Duration?,
+            rest: Duration
+        ) async throws {
+            let clock = Moved()
+            let (arrived, release) = (Async.Gate(), Async.Gate())
+            var responder = Self.waiting(arrived, until: release, on: clock)
+            responder.deadline = deadline
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("/")
+            await arrived.wait()
+            client.served.shutdown.request()
+            try await client.read { $0.goaway != nil }
+            release.open()
+            #expect(try await client.answer(on: id).text == "whole answer")
+            try await client.read { _ in false }
+            await clock.awaits(rest, times: deadline == nil ? 1 : 2)
+            await clock.advance(by: rest)
+            await client.served.task.value
+            await client.close()
+        }
+
+        @Test
+        func `a stop ends an idle connection after a second, although its client stays`() async throws {
+            let clock = Moved()
+            var responder = Self.limited { _ in }
+            responder.clock = clock
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("/")
+            _ = try await client.answer(on: id)
+            await clock.awaits(75)
+            client.served.shutdown.request()
+            try await client.read { _ in false }
+            await clock.awaits(1)
+            await clock.advance(1)
+            await client.served.task.value
+            await client.close()
+        }
+
+        @Test
+        func `a connection ends only after the function of each of its streams`() async throws {
+            let (arrived, release, ended) = (Async.Gate(), Async.Gate(), Async.Gate())
+            let responder = HTTP.Server.Responder(
+                log: { _ in },
+                answer: { _ in
+                    arrived.open()
+                    await release.wait()
+                    ended.open()
+                    return plain("late")
+                }
+            )
+            var client = try Multiplexed(by: responder)
+            _ = try await client.ask("/")
+            await arrived.wait()
+            client.served.task.cancel()
+            await #expect(throws: Stream.Memory.Failure.self) { try await client.read { _ in false } }
+            release.open()
+            await client.served.task.value
+            #expect(ended.isOpen)
+            await client.close()
+        }
+
+        @Test
+        func `a connection that is cancelled while it is asked to stop ends`() async throws {
+            for _ in 0..<2_000 {
+                var client = try Multiplexed(by: Self.limited { _ in })
+                let id = try await client.ask("/")
+                _ = try await client.answer(on: id)
+                let (task, shutdown) = (client.served.task, client.served.shutdown)
+                async let stopped = shutdown.request()
+                task.cancel()
+                _ = await stopped
+                await client.close()
+            }
         }
     }
 #endif

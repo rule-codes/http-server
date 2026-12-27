@@ -1,6 +1,6 @@
 #if Socket && !os(Windows)
+    import Addition
     import Byte
-    import Cardinal
     import HTTP
     import HTTP_Server
     import IETF_RFC_9110
@@ -11,7 +11,6 @@
             let declared: Int?
             var progress: Progress
             var expects: Bool
-            var invites = false
             var arrived: [Byte] = []
             var count = 0
             var taken = 0
@@ -26,14 +25,8 @@
 
     extension HTTP.Server.Responder.Multiplex.Exchange {
         init(_ request: IETF.RFC.`9113`.Request, _ end: IETF.RFC.`9113`.Stream.End) {
-            let length: IETF.RFC.`9110`.Content.Length?
-            do throws(IETF.RFC.`9110`.Content.Length.Error) {
-                length = try IETF.RFC.`9110`.Content.Length(request.headers)
-            } catch {
-                length = nil
-            }
             self.init(
-                declared: length.map { Int(clamping: $0.count) },
+                declared: request.headers[.contentLength].first.map { Int($0.text) ?? .max },
                 progress: end == .ended ? .ended([]) : .arriving,
                 expects: end == .open
                     && request.headers[.expect].contains { $0.text.lowercased() == "100-continue" }
@@ -42,6 +35,21 @@
 
         mutating func wait(for spent: Duration) {
             waited = HTTP.Server.Responder.sum(waited, spent)
+        }
+
+        mutating func arrive(_ data: IETF.RFC.`9113`.Frame.Data) {
+            count = Addition.saturating(count, data.bytes.count)
+            if data.end == .ended { end([]) }
+        }
+
+        mutating func end(_ trailers: IETF.RFC.`9110`.Message.Trailers) {
+            if isArriving { progress = .ended(trailers) }
+        }
+
+        mutating func advance(by count: Int, leaving rest: ArraySlice<Byte>, _ end: IETF.RFC.`9113`.Stream.End) {
+            sent = Addition.saturating(sent, count)
+            _ = pieces.popFirst()
+            if !rest.isEmpty { pieces = [.content(rest, end)] + pieces }
         }
 
         var isArriving: Bool {
@@ -55,7 +63,5 @@
         var isWrong: Bool {
             declared.map { isEnded ? count != $0 : count > $0 } ?? false
         }
-
-        var isWaiting: Bool { invites || !pieces.isEmpty }
     }
 #endif
