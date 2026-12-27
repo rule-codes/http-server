@@ -6,6 +6,8 @@
     import HTTP_Server_Socket
     import IETF_RFC_9110
     import IETF_RFC_9113
+    import Socket
+    import Socket_Event
     import Stream
     import Testing
 
@@ -57,7 +59,8 @@
             await served.client.close()
             await served.task.value
             var client = try Multiplexed(by: responder)
-            let id = try await client.ask("POST", "/a?b=c", [("cookie", "a=1"), ("cookie", "b=2"), ("content-length", "4")], end: .open)
+            let fields = [("cookie", "a=1"), ("cookie", "b=2"), ("content-length", "4"), ("content-type", "text/plain")]
+            let id = try await client.ask("POST", "/a?b=c", fields, end: .open)
             try await client.send("body", on: id, end: .ended)
             let two = try await client.answer(on: id)
             #expect(two.text == #"POST /a?b=c ["localhost"] ["a=1; b=2"] body."#)
@@ -430,6 +433,29 @@
             #expect(try await refusing.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 4"))
             await refusing.client.close()
             await refusing.task.value
+        }
+
+        @Test
+        func `a socket a caller accepted itself is spoken to over HTTP2 until it ends, inside a frame too`() async throws {
+            let listener = try await Socket.Listener(on: .ipv4(.loopback(port: 0)), io: .platform())
+            let port = try #require(`HTTP.Server.Responder Tests`.port(try listener.address))
+            let client = try #require(Client(port: port))
+            defer { client.close() }
+            var engine = try HTTP2.Connection(role: .client)
+            let request = [(":method", "GET"), (":scheme", "http"), (":authority", "localhost"), (":path", "/")]
+            _ = try engine.open(request.map { .init(HTTP2.Field(name: $0.0, value: $0.1)) }, end: .ended)
+            client.send(engine.takeOutput().map(\.bitPattern))
+            let responder = HTTP.Server.Responder(log: { _ in }, answer: { _, facts in .whole(plain(Certificate.line(facts))) })
+            async let answer: Swift.String = {
+                let answered = await client.read(until: "over 2.0.")
+                client.send([0, 0, 1])
+                client.finish()
+                return answered
+            }()
+            let accepted = try await listener.accept()
+            await responder.converse(multiplexing: accepted.connection, below: Certificate(name: "ada"))
+            #expect(await answer.hasSuffix("ada over 2.0."))
+            await listener.close()
         }
     }
 #endif

@@ -145,6 +145,13 @@
         }
 
         @Test
+        func `the chunks of an answer are read one after another by the caller too`() async throws {
+            var iterator = HTTP.Server.Answer.Chunks(Self.source(["one"])).makeAsyncIterator()
+            #expect(try await iterator.next() == [Byte](utf8: "one"))
+            #expect(try await iterator.next() == nil)
+        }
+
+        @Test
         func `an optional source is taken as it is`() async throws {
             let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", until: "\u{0}") {
                 let held: AsyncThrowingStream<[Byte], any Swift.Error>? = Self.source(["one"])
