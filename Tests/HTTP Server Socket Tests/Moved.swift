@@ -16,15 +16,7 @@
 
         func sleep(until deadline: Instant, tolerance: Duration?) async throws {
             record(deadline).sleeps.yield()
-            asked.withLock { $0[deadline]?.sleepers += 1 }
-            defer { asked.withLock { $0[deadline]?.sleepers -= 1 } }
             try await test.sleep(until: deadline, tolerance: tolerance)
-        }
-
-        func awaited(in seconds: ClosedRange<Int>) -> Int? {
-            asked.withLock { asked in
-                seconds.first { asked[start.advanced(by: .seconds($0))]?.sleepers ?? 0 > 0 }
-            }
         }
 
         func awaits(_ seconds: Int, times: Int = 1) async {
@@ -60,8 +52,6 @@
             let slept: AsyncStream<Void>
 
             let sleeps: AsyncStream<Void>.Continuation
-
-            var sleepers = 0
         }
     }
 #endif

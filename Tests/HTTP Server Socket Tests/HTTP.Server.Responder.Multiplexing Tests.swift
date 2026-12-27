@@ -258,17 +258,13 @@
             var client = try Multiplexed(by: responder, settings: settings)
             let id = try await client.ask("/slow")
             try await client.read { $0.streams[id]?.status != nil }
-            var second = 0
-            var end: Int?
-            var isReset = false
-            while end == nil, !isReset {
+            var seconds = 0
+            while client.streams[id]?.reset == nil {
                 await clock.advance(1)
                 try await client.settled()
-                second += 1
-                end = clock.awaited(in: 50...(second + 49))
-                isReset = client.streams[id]?.reset != nil
+                seconds += 1
             }
-            if let end { await clock.advance(max(0, end - second)) }
+            #expect(seconds >= 50)
             #expect(try await client.answer(on: id).reset == .cancel)
             #expect(await events.holds { $0 == .cut(method: "GET", path: "/slow", after: .seconds(50)) })
             let next = try await client.ask("HEAD", "/")
