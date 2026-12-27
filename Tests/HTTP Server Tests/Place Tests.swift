@@ -59,6 +59,7 @@ struct `Place Tests` {
         #expect(try place("NL.localhost:8080") == .label("nl"))
         #expect(try place("example.com") == .root)
         #expect(try place("[::1]:8080") == nil)
+        #expect(try place("a b") == nil)
         #expect(try place(nil) == nil)
     }
 }

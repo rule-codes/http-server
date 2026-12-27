@@ -144,6 +144,41 @@ struct `Delivery Tests` {
         #expect(plain.headers[.etag].first?.text == "\"length-\((page.content ?? []).count)\"")
         #expect(gzipped.headers[.etag].first?.text == "\"length-\((page.content ?? []).count)-gzip\"")
     }
+
+    func ranged(_ range: String, _ method: IETF.RFC.`9110`.Method = .get) -> IETF.RFC.`9110`.Message.Request<[Byte]> {
+        var asked = request(method)
+        asked.headers.append(IETF.RFC.`9110`.Field(name: .range, value: IETF.RFC.`9110`.Field.Value(unchecked: range)))
+        return asked
+    }
+
+    @Test(arguments: [(IETF.RFC.`9110`.Method.head, "bytes=0-1"), (.get, "lines=0-1"), (.get, "bytes=0-1,4-5")])
+    func `a range asked with HEAD, in another unit or in more than one part is answered whole`(method: IETF.RFC.`9110`.Method, range: String) {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: ranged(range, method), tag: Self.tag)
+        #expect(delivered.status == .ok)
+        #expect(delivered.headers[.contentRange].isEmpty)
+        #expect(delivered.content == page.content)
+    }
+
+    @Test
+    func `an answer that is not to be stored has no tag to hold a range against, so it is answered whole`() {
+        var personal = Answer(text: "0123456789")
+        personal.personalize()
+        var asked = ranged("bytes=2-4")
+        #expect(IETF.RFC.`9110`.Message.Response(delivering: personal, to: asked).content == [Byte](utf8: "234"))
+        asked.headers.append(IETF.RFC.`9110`.Field(name: .ifRange, value: IETF.RFC.`9110`.Field.Value(unchecked: "\"any\"")))
+        let whole = IETF.RFC.`9110`.Message.Response(delivering: personal, to: asked)
+        #expect(whole.status == .ok)
+        #expect(whole.content == personal.content)
+    }
+
+    @Test
+    func `each page is gzipped as itself, also when more pages go out than the server keeps`() throws {
+        for number in 0...HTTP.Server.Delivery.capacity {
+            let text = "\(number) " + String(repeating: "a", count: HTTP.Server.Delivery.smallest)
+            let sent = IETF.RFC.`9110`.Message.Response(delivering: Answer(text: text), to: request(encodings: "gzip"))
+            #expect(try IETF.RFC.`1952`.members(try #require(sent.content)).map(\.content) == [[Byte](utf8: text)])
+        }
+    }
 }
 
 @Suite

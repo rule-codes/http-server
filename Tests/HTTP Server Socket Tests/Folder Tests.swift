@@ -10,6 +10,10 @@
     import IETF_RFC_9110
     import Testing
 
+    #if os(Linux)
+        import Glibc
+    #endif
+
     @Suite struct `Folder Tests` {
         static let page = "<!doctype html>" + String(repeating: "<p>words</p>", count: 200)
 
@@ -117,5 +121,50 @@
             #expect(answer.contains("X-Stated: yes\r\n"))
             #expect(answer.hasSuffix("nothing here"))
         }
+
+        @Test
+        func `a folder that is not there is a failure to list it`() throws {
+            let path: File.Path = "/nowhere/at/all"
+            #expect(throws: HTTP.Server.Assets.Failure.list(.pathNotFound(path))) { try HTTP.Server.Assets(folder: path) }
+        }
+
+        @Test
+        func `a link in the folder is not served, and a name is written as a path`() throws {
+            let paths = try File.Directory.temporary { directory in
+                let root = String(directory.path)
+                try File(File.Path(root + "/a b.txt")).write.atomic("words")
+                try File.System.Create.Directory.create(at: File.Path(root + "/.well-known"))
+                try File(File.Path(root + "/.well-known/security.txt")).write.atomic("words")
+                try File.System.Link.Symbolic.create(at: File.Path(root + "/link.txt"), pointingTo: File.Path(root + "/a b.txt"))
+                return try HTTP.Server.Assets(folder: directory.path).assets.keys.map(\.description).sorted()
+            }
+            #expect(paths == ["/.well-known/security.txt", "/a%20b.txt"])
+        }
+
+        #if os(Linux)
+            @Test
+            func `a file that cannot be read is a failure to read it`() throws {
+                let path: File.Path = "/proc/sys/vm"
+                let failure = #expect(throws: HTTP.Server.Assets.Failure.self) { try HTTP.Server.Assets(folder: path) }
+                guard case .read = failure else {
+                    Issue.record("\(String(describing: failure))")
+                    return
+                }
+            }
+
+            @Test
+            func `a file whose name is not UTF-8 is not served`() throws {
+                let paths = try File.Directory.temporary { directory in
+                    let root = String(directory.path)
+                    try File(File.Path(root + "/a.txt")).write.atomic("words")
+                    let name = Array(root.utf8CString.dropLast()) + [CChar(bitPattern: 0x2F), CChar(bitPattern: 0xFF), 0]
+                    let descriptor = unsafe creat(name, 0o600)
+                    try #require(descriptor >= 0)
+                    closing(descriptor)
+                    return try HTTP.Server.Assets(folder: directory.path).assets.keys.map(\.description)
+                }
+                #expect(paths == ["/a.txt"])
+            }
+        #endif
     }
 #endif

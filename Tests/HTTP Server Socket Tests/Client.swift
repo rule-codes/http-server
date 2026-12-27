@@ -5,7 +5,7 @@
         import Glibc
     #endif
 
-    final class Client: @unchecked Sendable {
+    final class Client: Sendable {
         let descriptor: Int32
 
         init?(port: Int, from source: (address: Swift.String, port: Int)? = nil) {

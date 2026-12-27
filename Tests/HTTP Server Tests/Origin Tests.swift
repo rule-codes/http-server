@@ -50,4 +50,10 @@ struct `Origin Tests` {
         )
         #expect(HTTP.Server.Origin.isAllowed(request, allowed: ["https://rule.codes"]) == allowed)
     }
+
+    @Test(arguments: [[], [IETF.RFC.`9110`.Field(name: .referer, value: .init(unchecked: "/page"))]])
+    func `a post that names no origin at all is refused`(headers: [IETF.RFC.`9110`.Field]) {
+        let request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: .post, target: .init(unchecked: "/submit"), headers: .init(headers))
+        #expect(!HTTP.Server.Origin.isAllowed(request, allowed: ["https://rule.codes", ""]))
+    }
 }

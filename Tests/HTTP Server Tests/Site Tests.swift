@@ -190,4 +190,76 @@ struct `Site Tests` {
     func `an origin with an empty host has no canonical host`() throws {
         #expect(HTTP.Server.Canonical(origin: try IETF.RFC.`3986`.URI("file:///x")) == nil)
     }
+
+    static func asset(_ path: String, _ content: String, lasting: Bool = false) throws -> HTTP.Server.Asset {
+        HTTP.Server.Asset(path: try IETF.RFC.`3986`.URI.Path(path), type: .css, content: [Byte](utf8: content), lasting: lasting)
+    }
+
+    static func answer(_ target: IETF.RFC.`9110`.Target, _ method: HTTP.Method = .get, missing: HTTP.Server.Asset? = nil) throws -> Answer {
+        let site = HTTP.Server.Site(
+            HTTP.Server.Assets([try asset("/index.html", "home"), try asset("/about/index.html", "about"), try asset("/style.css", "a{}", lasting: true)]),
+            missing: missing
+        )
+        return site.answer(IETF.RFC.`9110`.Message.Request<[Byte]>(method: method, target: target, headers: [], content: nil))
+    }
+
+    @Test(arguments: [("/", "home"), ("/index.html", "home"), ("/about/", "about"), ("/style.css?v=1", "a{}")])
+    func `a site answers a file by its path and a folder by its index`(path: String, content: String) throws {
+        let answer = try Self.answer(.init(unchecked: path))
+        #expect(answer.status == .ok)
+        #expect(answer.content == [Byte](utf8: content))
+        #expect(field(answer, "Accept-Ranges") == ["bytes"])
+    }
+
+    @Test
+    func `a lasting asset of a site is kept a year and any other is asked for again`() throws {
+        #expect(try field(Self.answer(.init(unchecked: "/style.css")), "Cache-Control") == ["max-age=31536000, public, immutable"])
+        #expect(try field(Self.answer(.init(unchecked: "/")), "Cache-Control") == ["no-cache"])
+    }
+
+    @Test
+    func `a site answers a file asked with another method 405 and names the two it takes`() throws {
+        let answer = try Self.answer(.init(unchecked: "/style.css"), .post)
+        #expect(answer.status == .methodNotAllowed)
+        #expect(field(answer, "Allow") == ["GET, HEAD"])
+        #expect((answer.content ?? []).isEmpty)
+        #expect(try Self.answer(.init(unchecked: "/about"), .post).status == .notFound)
+    }
+
+    @Test(arguments: [("/about", "/about/"), ("/about?a=1", "/about/?a=1"), ("/about?", "/about/?")])
+    func `a site moves a folder asked without its slash to the same target with it`(path: String, location: String) throws {
+        let answer = try Self.answer(.init(unchecked: path))
+        #expect(answer.status == .permanentRedirect)
+        #expect(field(answer, "Location") == [location])
+    }
+
+    @Test(arguments: [.asterisk, .init(unchecked: "/nothing"), .init(unchecked: "/nothing/"), .init(unchecked: "/a b")] as [IETF.RFC.`9110`.Target])
+    func `a site answers what it does not have 404, with its own page where it has one`(target: IETF.RFC.`9110`.Target) throws {
+        let plain = try Self.answer(target)
+        #expect(plain.status == .notFound)
+        #expect(plain.content == [Byte](utf8: "Not found\n"))
+        let stated = try Self.answer(target, missing: Self.asset("/404.html", "nothing here"))
+        #expect(stated.status == .notFound)
+        #expect(stated.content == [Byte](utf8: "nothing here"))
+    }
+
+    @Test
+    func `a site with one origin takes a registered name for it and writes it without its last slash`() throws {
+        #expect(HTTP.Server.Canonical(only: try IETF.RFC.`3986`.URI("https://127.0.0.1")) == nil)
+        #expect(HTTP.Server.Canonical(only: try IETF.RFC.`3986`.URI("https://rule.law//"))?.base == "https://rule.law")
+    }
+
+    @Test
+    func `a forwarded field of only commas and spaces names no client`() {
+        let headers: IETF.RFC.`9110`.Message.Headers = [IETF.RFC.`9110`.Field(name: .init(unchecked: "X-Forwarded-For"), value: .init(unchecked: " , ,"))]
+        #expect(HTTP.Server.client(headers) == nil)
+    }
+
+    @Test(arguments: [
+        ("a.css", "text/css; charset=utf-8"), ("a.b.png", "image/png"), ("a.webmanifest", "application/manifest+json"),
+        ("LICENSE", "application/octet-stream"), ("a.unheard", "application/octet-stream"), ("a.", "application/octet-stream"),
+    ])
+    func `a file is served as the type its extension names, text in UTF-8, and as bytes without one`(name: String, type: String) {
+        #expect(IETF.RFC.`9110`.MediaType.served(name).description == type)
+    }
 }

@@ -149,4 +149,88 @@ struct `Crawl Tests` {
         ]
         #expect(found == expected)
     }
+
+    static func crawl(
+        listing listed: [String] = [],
+        follows: @Sendable (IETF.RFC.`9110`.Target, HTTP.Server.Crawl.Page) -> Bool = { _, _ in true },
+        _ pages: [String: Answer]
+    ) async -> HTTP.Server.Crawl {
+        let map = listed.map { "<url><loc>\(origin)\($0)</loc></url>" }.joined()
+        return await HTTP.Server.Crawl(origin: origin, follows: follows) { target in
+            target.reference == "/sitemap.xml"
+                ? Answer(text: "<urlset>\(map)</urlset>")
+                : target.reference.flatMap { pages[$0] } ?? Answer(text: "Not found\n", status: .notFound)
+        }
+    }
+
+    static func head(_ path: String, _ rest: String = "") -> String {
+        #"<link rel="canonical" href="\#(origin)\#(path)"><meta name="description" content="\#(words)">\#(rest)"#
+    }
+
+    static func found(_ crawl: HTTP.Server.Crawl) -> [String] {
+        crawl.violations().map { "\($0.path.reference ?? "") \($0.law): \($0.detail)" }
+    }
+
+    @Test
+    func `a page that is indexed is in the sitemap, and a page in the sitemap is indexed`() async {
+        let crawl = await Self.crawl(
+            listing: ["/hidden"],
+            [
+                "/": Self.page(Self.head(""), #"<h1>Home</h1>"#),
+                "/hidden": Self.page("", "", indexed: false),
+            ]
+        )
+        #expect(Self.found(crawl) == ["/ listed: indexed, not in the sitemap", "/hidden listed: in the sitemap, not indexed"])
+    }
+
+    @Test
+    func `a link the crawl did not follow is no violation, and a nofollow link is not judged`() async {
+        let crawl = await Self.crawl(
+            listing: [""],
+            follows: { path, _ in path.reference != "/skipped" },
+            ["/": Self.page(Self.head(""), #"<h1>Home</h1><a href="/skipped">a</a><a href="/gone" rel="nofollow">b</a>"#)]
+        )
+        #expect(crawl.pages[.init(unchecked: "/skipped")] == nil)
+        #expect(crawl.pages[.init(unchecked: "/gone")]?.status == .notFound)
+        #expect(Self.found(crawl).isEmpty)
+    }
+
+    @Test
+    func `a page that names its translations names itself, and its default language needs no answer back`() async {
+        let alternates = #"<link rel="alternate" hreflang="x-default" href="\#(Self.origin)/start"><link rel="alternate" hreflang="nl" href="\#(Self.origin)/nl">"#
+        let crawl = await Self.crawl(
+            listing: ["", "/nl"],
+            [
+                "/": Self.page(Self.head("", alternates), "<h1>Home</h1>"),
+                "/nl": Self.page(Self.head("/nl", #"<link rel="alternate" hreflang="en" href="\#(Self.origin)"><link rel="alternate" hreflang="nl" href="\#(Self.origin)/nl">"#), "<h1>Thuis</h1>"),
+            ]
+        )
+        #expect(Self.found(crawl) == ["/ languages: does not list itself"])
+    }
+
+    @Test(arguments: [("", 0), (String(repeating: "a", count: 69), 69), (String(repeating: "a", count: 161), 161)])
+    func `a description is 70 to 160 characters`(description: String, count: Int) async {
+        func found(_ text: String) async -> [String] {
+            Self.found(
+                await Self.crawl(
+                    listing: [""],
+                    ["/": Self.page(#"<link rel="canonical" href="\#(Self.origin)"><meta name="description" content="\#(text)">"#, "<h1>Home</h1>")]
+                )
+            )
+        }
+        #expect(await found(description) == ["/ description: \(count) characters"])
+        #expect(await found(String(repeating: "a", count: 70)).isEmpty)
+        #expect(await found(String(repeating: "a", count: 160)).isEmpty)
+    }
+
+    @Test(arguments: [("<br />", ["br"]), ("<br/>", ["br"]), ("<p", []), ("<p <b>", ["p"]), ("a < b", []), ("<h1 class=\"a\" >", ["h1"])])
+    func `a tag is read to its end, closed by itself or not, and an unfinished one is no tag`(html: String, names: [String]) {
+        #expect(HTTP.Server.Crawl.Tag.all(in: html).map(\.name) == names)
+    }
+
+    @Test
+    func `a page without a body element gives all its text`() {
+        let answer = Answer(status: .ok, type: .html.utf8, content: [Byte](utf8: "<h1>Tea</h1> and   cake"))
+        #expect(HTTP.Server.Crawl.Page(path: .init(unchecked: "/"), origin: Self.origin, response: answer).text == "Tea and cake")
+    }
 }

@@ -81,6 +81,19 @@ import Testing
     func `any other path is not health's to answer`(path: String) async {
         #expect(await HTTP.Server.Health([passing(true)]).answer(request(path)) == nil)
     }
+
+    @Test
+    func `health with no probe answers 200`() async throws {
+        let answer = try #require(await HTTP.Server.Health([]).answer(request("/health")))
+        #expect(answer.status == .ok)
+    }
+
+    @Test
+    func `health names no reason in the body of an answer to HEAD`() async throws {
+        let answer = try #require(await HTTP.Server.Health([passing(false)]).answer(request("/health", method: .head)))
+        #expect(answer.status == .serviceUnavailable)
+        #expect((answer.content ?? []).isEmpty)
+    }
 }
 
 final class Touched: Sendable {

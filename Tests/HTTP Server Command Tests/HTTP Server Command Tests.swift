@@ -48,5 +48,11 @@
                     == "serve could not run on 127.0.0.1 port 8080: address in use. If another server holds that port, stop it or pass --port <port>."
             )
         }
+
+        @Test(arguments: [("[2001:db8::1]", "2001:db8::1"), ("[v1.a]", "[v1.a]"), ("rule.codes", "rule.codes")])
+        func `each form of host is named in the refusal`(host: String, name: String) throws {
+            let address = HTTP.Server.Address(bind: try .init(host), port: 80)
+            #expect(address.refusal(of: "serve", reason: "taken").hasPrefix("serve could not run on \(name) port 80: taken."))
+        }
     }
 #endif
