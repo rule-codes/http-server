@@ -196,6 +196,24 @@ struct `Crawl Tests` {
     }
 
     @Test
+    func `a link to a page that does not answer 200 is named with its status, and one that does is not`() async {
+        let crawl = await Self.crawl(
+            listing: ["", "/nl"],
+            [
+                "/": Self.page(Self.head(""), #"<h1>Home</h1><a href="/nl">nl</a><a href="/gone">gone</a>"#),
+                "/nl": Self.page(Self.head("/nl"), "<h1>Thuis</h1>"),
+            ]
+        )
+        #expect(Self.found(crawl) == ["/ links: /gone answers 404"])
+    }
+
+    @Test
+    func `an indexed page names itself as its one canonical address`() async {
+        let crawl = await Self.crawl(listing: ["", "/nl"], ["/": Self.page(Self.head(""), "<h1>Home</h1>"), "/nl": Self.page(Self.head(""), "<h1>Thuis</h1>")])
+        #expect(Self.found(crawl) == [#"/nl canonical: ["https://example.test"]"#])
+    }
+
+    @Test
     func `a page that names its translations names itself, and its default language needs no answer back`() async {
         let alternates = #"<link rel="alternate" hreflang="x-default" href="\#(Self.origin)/start"><link rel="alternate" hreflang="nl" href="\#(Self.origin)/nl">"#
         let crawl = await Self.crawl(

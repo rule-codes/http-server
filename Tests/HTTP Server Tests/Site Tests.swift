@@ -159,7 +159,7 @@ struct `Site Tests` {
         #expect(field(answer, "X-Robots-Tag").isEmpty)
     }
 
-    @Test(arguments: [("noindex", false), ("noarchive", true), ("noarchive, noindex", false), ("noarchive,nosnippet", true)])
+    @Test(arguments: [("noindex", false), ("noarchive", true), ("noarchive, noindex", false), ("noarchive,nosnippet", true), ("noarchive,xnoindex", true)])
     func `an answer is indexed unless a robots directive says noindex`(directives: String, indexed: Bool) {
         let answer = Answer(status: .ok, headers: [IETF.RFC.`9110`.Field(name: .init(unchecked: "X-Robots-Tag"), value: .init(unchecked: directives))], content: [])
         #expect(answer.isIndexed == indexed)
@@ -261,5 +261,13 @@ struct `Site Tests` {
     ])
     func `a file is served as the type its extension names, text in UTF-8, and as bytes without one`(name: String, type: String) {
         #expect(IETF.RFC.`9110`.MediaType.served(name).description == type)
+    }
+
+    @Test
+    func `a field of the site takes the place of the answer's own of that name`() throws {
+        let stated = IETF.RFC.`9110`.Field(name: .cacheControl, value: .init(unchecked: "max-age=60"))
+        let site = HTTP.Server.Site(HTTP.Server.Assets([try Self.asset("/style.css", "a{}")]), fields: [stated])
+        let answer = site.answer(IETF.RFC.`9110`.Message.Request<[Byte]>(method: .get, target: .init(unchecked: "/style.css"), headers: [], content: nil))
+        #expect(field(answer, "Cache-Control") == ["max-age=60"])
     }
 }

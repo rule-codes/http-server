@@ -91,6 +91,25 @@ struct `Delivery Tests` {
     }
 
     @Test
+    func `an answer whose precondition fails is empty and so names no encoding`() {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(encodings: "gzip", matching: "\"before\""), tag: Self.tag)
+        #expect(delivered.status == .preconditionFailed && (delivered.content ?? []).isEmpty)
+        #expect(delivered.headers[.contentEncoding].isEmpty)
+    }
+
+    @Test
+    func `an answer keeps the reason it states, and one with another status states none`() throws {
+        let fine = IETF.RFC.`9110`.Status.Reason([Byte](utf8: "Fine"))
+        let stated = IETF.RFC.`9110`.Message.Response<[Byte]>(status: .ok, reason: fine, headers: [], content: [Byte](utf8: "a"))
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: stated, to: request(), tag: Self.tag)
+        #expect(delivered.reason == fine)
+        let tag = try #require(delivered.headers[.etag].first?.text)
+        let again = IETF.RFC.`9110`.Message.Response(delivering: stated, to: request(holding: tag), tag: Self.tag)
+        #expect(again.status == .notModified)
+        #expect(again.reason != fine)
+    }
+
+    @Test
     func `a held tag on a later field line counts`() throws {
         let first = IETF.RFC.`9110`.Message.Response(delivering: page, to: request(), tag: Self.tag)
         let tag = try #require(first.headers[.etag].first?.text)

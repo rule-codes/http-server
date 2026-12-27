@@ -12,5 +12,117 @@
     "claim": "unreachable",
     "reason": "found(_:) alone calls asset(_:), with the segments of a URI.Path, some of them, or those and Site.index, which is \"index.html\". A URI.Path holds only segments its initializer has accepted, so the same initializer does not throw for them. The compiler asks for the catch.",
     "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Crawl/HTTP.Server.Crawl.Page.swift halves index",
+    "digest": "5894cfac444e4e8d-53af0c9a634c95a5",
+    "claim": "safe",
+    "reason": "`rest` starts as `text` and is only ever cut at its front, by `rest = tail.dropFirst()` with `tail = rest[found...]`. A slice keeps the indices of its base, so an index that `rest.firstIndex(of:)` finds is one of `text`.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/AsyncStream.swift pair unseen",
+    "digest": "124a5879e17d45de-f48a3711ae4de09c",
+    "claim": "safe",
+    "reason": "pair() hands makeStream no value: the buffering policy is its default, .unbounded, and its documentation states no precondition.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift instant index",
+    "digest": "5c4ea2476842a646-8b95f7d149519998",
+    "claim": "safe",
+    "reason": "The duration is `max(.zero, min(limit, HTTP.Server.longest))`, so it is from zero to 3,155,760,000 seconds, a century, whatever the limit is. The clock of a responder is ContinuousClock, since `clock` is a package property that only tests set, and its instants count from the start of the machine.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift spent index",
+    "digest": "4cfcf55ac836e207-f48a3711ae4de09c",
+    "claim": "safe",
+    "reason": "Every caller hands over an instant it has read from the same clock just before: `let start = clock.now` in Arrival.awaited, Multiplex.wait and Responder.elapsed. The distance is the time a connection has lasted.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift pause call",
+    "digest": "846eb698f89fbc5d-df0d598e3071cea7",
+    "claim": "safe",
+    "reason": "The instant is instant(after:), which is from now to a century from now, whatever the limit is.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift limited call",
+    "digest": "aace54bab07298d9-7a165c2925ccc49d",
+    "claim": "safe",
+    "reason": "Every caller hands over an instant that instant(after:) has made, or the smaller of two such: limited(to:) here, linger(_:on:) and arriving(_:first:on:) in HTTP.Server.Responder.rest.swift. It is at most a century from now.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.swift read call",
+    "digest": "7917074e28931d58-31b5e0f91f8b8a31",
+    "claim": "safe",
+    "reason": "The closure for the deadline gives deadline(on:), which returns .never or .at(clock.instant(after: left)), and instant(after:) is from now to a century from now, whatever `left` is.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server/HTTP.Server.Health.swift failure call",
+    "digest": "8a3e1cb76f845f74-97e6fc1c84e1ddc1",
+    "claim": "safe",
+    "reason": "The limit is `min(deadline, HTTP.Server.longest)`, so at most a century after now. One below zero gives an instant before now, for which no sleep starts.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.State.section.swift receive index",
+    "digest": "1550cbb533707dd6-01a3c229f75cc081",
+    "claim": "safe",
+    "reason": "`taken` starts at 0 and is written once, by `taken = max(0, min(Addition.saturating(taken, step.count), input.count))`, so it is from 0 to input.count, whatever count the step states.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.State.share.swift isSent index",
+    "digest": "4a1ba4ad3367172b-b8e429721e8c0274",
+    "claim": "safe",
+    "reason": "`exchange` is a copy of `exchanges[id]` read at the top of isSent(on:), and `guard let piece = exchange.pieces.first` has shown that its pieces are not empty. Between that guard and this line only `engine` and `sent` are written, so the start index of the copy is that of the original.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.address.swift serve unseen",
+    "digest": "93a940535a03e79d-6b4bbe0c04ec901d",
+    "claim": "safe",
+    "reason": "withExtendedLifetime runs the closure, which is empty, and keeps `signals` alive until then. Its documentation states no precondition.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.address.swift serve unseen",
+    "digest": "90dcd622f8380f1d-6b4bbe0c04ec901d",
+    "claim": "safe",
+    "reason": "The group is the one withTaskGroup hands to this closure, and the task is added before the closure returns, in the task that owns the group. The documentation states no other precondition.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.head.swift stream unseen",
+    "digest": "fa594c08b9469106-bdcc35d59c52ed8c",
+    "claim": "safe",
+    "reason": "`written` is a stream that AsyncStream.pair() has made in this function, and makeAsyncIterator() takes no value. This task alone reads it, so no second task waits on the iterator at the same time.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server/HTTP.Server.Delivery.swift HTTP.Server.Delivery.gzipped call",
+    "digest": "2a23c53d66a6b61c",
+    "claim": "unnoticeable",
+    "reason": "The call only keeps the gzipped bytes for the next request with the same tag. gzipped(_:tag:) returns `compressed` either way, and compresses again where nothing is kept, so only the speed changes.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server/HTTP.Server.Delivery.swift HTTP.Server.Delivery.gzipped condition",
+    "digest": "21c0dd7b6b4fa596",
+    "claim": "unnoticeable",
+    "reason": "The condition only decides when the kept bytes are thrown away. gzipped(_:tag:) returns the same bytes for every request, so only the memory it holds and its speed change.",
+    "writer": 9931
+  },
+  {
+    "place": "Sources/HTTP Server/HTTP.Server.Health.swift HTTP.Server.Health.failure comparison",
+    "digest": "d7543660d63f7d6d",
+    "claim": "unnoticeable",
+    "reason": "With one probe the task group below gives the same answer: the reason of that probe, or nil. The condition only spares the group, so only the speed changes.",
+    "writer": 9931
   }
 ]

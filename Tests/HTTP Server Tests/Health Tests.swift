@@ -100,6 +100,17 @@ import Testing
         let probe = HTTP.Server.Probe(deadline: Duration(attoseconds: .max)) { true }
         #expect(try #require(await HTTP.Server.Health([probe]).answer(request("/health"))).status == .ok)
     }
+
+    @Test
+    func `health answers as soon as one probe fails and ends those that still wait`() async throws {
+        let waiting = HTTP.Server.Probe(deadline: .seconds(1_000_000)) {
+            for await _ in AsyncStream<Never>.makeStream().stream {}
+            return true
+        }
+        let answer = try #require(await HTTP.Server.Health([waiting, passing(false)]).answer(request("/health")))
+        #expect(answer.status == .serviceUnavailable)
+        #expect(answer.content == [Byte](utf8: "a probe failed"))
+    }
 }
 
 final class Touched: Sendable {
