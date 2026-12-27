@@ -228,6 +228,16 @@ struct `Crawl Tests` {
         #expect(HTTP.Server.Crawl.Tag.all(in: html).map(\.name) == names)
     }
 
+    @Test(arguments: [
+        ("<title>T</title><body class=\"a\">one<b>two</b></body>", "one two"),
+        ("<body>a<style>p{}</style>b<script>run()</script>c", "abc"),
+        ("<body>a<style>b", "a b"), ("<body>a<script>b", "a b"), ("<body>1 < 2", "1 < 2"),
+    ])
+    func `the text of a page is what stands between its tags, its styles and scripts left out`(html: String, text: String) {
+        let answer = Answer(status: .ok, type: .html.utf8, content: [Byte](utf8: html))
+        #expect(HTTP.Server.Crawl.Page(path: .init(unchecked: "/"), origin: Self.origin, response: answer).text == text)
+    }
+
     @Test
     func `a page without a body element gives all its text`() {
         let answer = Answer(status: .ok, type: .html.utf8, content: [Byte](utf8: "<h1>Tea</h1> and   cake"))

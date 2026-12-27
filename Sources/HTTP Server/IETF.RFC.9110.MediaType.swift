@@ -18,11 +18,7 @@ extension IETF.RFC.`9110`.MediaType {
 
 extension IETF.RFC.`9110`.MediaType {
     public static func served(_ name: String) -> Self {
-        let suffix = name.lastIndex(of: ".").map { String(name[name.index(after: $0)...]) } ?? ""
-        guard let registered = IETF.RFC.`6838`.MediaType(extension: suffix),
-            let type = Self(parsing: registered.description)
-        else { return .octetStream }
-        guard type.type == .text else { return type }
-        return Self(parsing: registered.description + "; charset=utf-8") ?? type
+        guard let dot = name.lastIndex(of: "."), let type = Self(extension: String(name[dot...].dropFirst())) else { return .octetStream }
+        return type.type == .text ? type.utf8 : type
     }
 }

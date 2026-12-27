@@ -65,8 +65,10 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
         var partial: IETF.RFC.`9110`.Status?
         if outcome == .proceed, let selection {
             headers.append(IETF.RFC.`9110`.Field(name: .contentRange, value: IETF.RFC.`9110`.Field.Value(contentRange: selection)))
-            if let positions = selection.positions {
-                sent = [Byte](body[Int(clamping: positions.lowerBound)...Int(clamping: positions.upperBound)])
+            let first = selection.positions.map { Int(clamping: $0.lowerBound) }
+            let last = selection.positions.map { Int(clamping: $0.upperBound) }
+            if let first, let last, first <= last, last < body.count {
+                sent = [Byte](body[first...last])
                 partial = .partialContent
             } else {
                 sent = []

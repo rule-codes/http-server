@@ -23,9 +23,8 @@
             }
         }
 
-        static func milliseconds(_ duration: Swift.Duration) -> Int64 {
-            let (seconds, attoseconds) = duration.components
-            return seconds * 1000 + attoseconds / 1_000_000_000_000_000
+        static func milliseconds(_ duration: Swift.Duration) -> Int128 {
+            duration.attoseconds / 1_000_000_000_000_000
         }
     }
 

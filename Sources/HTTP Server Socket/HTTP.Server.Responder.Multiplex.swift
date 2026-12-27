@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Addition
     import Byte
     import Cardinal
     import Clock_Concurrency
@@ -24,6 +25,7 @@
                 elapsed: @escaping @Sendable () -> Duration
             ) throws(IETF.RFC.`9113`.Connection.Error) {
                 let multiplexing = responder.multiplexing
+                let streams = Int(clamping: multiplexing.settings.maximumConcurrentStreams ?? multiplexing.limits.streams)
                 var state = State(
                     engine: try IETF.RFC.`9113`.Connection(
                         role: .server,
@@ -31,11 +33,7 @@
                         limits: multiplexing.limits
                     ),
                     end: responder.limits.head,
-                    most: 2
-                        * Int(
-                            clamping: multiplexing.settings.maximumConcurrentStreams
-                                ?? multiplexing.limits.streams
-                        ),
+                    most: Addition.saturating(streams, streams),
                     silence: responder.limits.silence,
                     elapsed: elapsed
                 )
@@ -52,7 +50,7 @@
     }
 
     extension HTTP.Server.Responder.Multiplex {
-        static let held = Cardinal(UInt(16 * 1024 * 1024 + State.share))
+        static let held = Cardinal(UInt(16_793_600))
 
         func drain() {
             state.withLock { $0.drain() }
@@ -89,7 +87,7 @@
                 defer { state.refusals = 0 }
                 return (taken, state.refusals)
             }
-            for _ in 0..<refusals { responder.log(.refused(method: "", path: "")) }
+            for _ in stride(from: 0, to: refusals, by: 1) { responder.log(.refused(method: "", path: "")) }
             return taken
         }
 
@@ -129,15 +127,15 @@
             while !Task.isCancelled {
                 let waiting = state.withLock { state -> Waiting in
                     if let end = state.end, state.stage != .ending {
-                        let left = end - state.elapsed()
+                        let left = HTTP.Server.Responder.difference(end, state.elapsed())
                         return .within(state.stage == .over ? min(left, HTTP.Server.Responder.silence) : left)
                     }
-                    let (idle, idler) = AsyncStream<Never>.makeStream()
+                    let (idle, idler) = AsyncStream<Never>.pair()
                     state.idler = idler
                     return .wait(idle)
                 }
                 switch waiting {
-                case .within(let left): return .at(clock.now.advanced(by: left))
+                case .within(let left): return .at(clock.instant(after: left))
                 case .wait(let idle): for await _ in idle {}
                 }
             }
@@ -156,7 +154,7 @@
             state.withLock { state in
                 state.finish()
                 state.stage = .over
-                state.end = state.elapsed() + rest
+                state.end = HTTP.Server.Responder.sum(state.elapsed(), rest)
                 state.idler.take()?.finish()
             }
         }
@@ -215,17 +213,17 @@
             let start = clock.now
             var isLate = false
             do throws(Clock.Interruption<CancellationError>) {
-                try await clock.within(left) { () async throws(CancellationError) in
+                try await clock.limited(to: left) { () async throws(CancellationError) in
                     for await _ in arrived {}
                     if Task.isCancelled { throw CancellationError() }
                 }
             } catch {
                 if case .expired = error { isLate = true }
             }
-            let spent = start.duration(to: clock.now)
+            let spent = clock.spent(since: start)
             state.withLock { state in
                 state.exchanges[id]?.reader = nil
-                state.exchanges[id]?.waited += spent
+                state.exchanges[id]?.wait(for: spent)
                 if isLate, state.exchanges[id]?.isArriving ?? false {
                     state.exchanges[id]?.progress = .late
                 }
@@ -268,7 +266,7 @@
             guard var taken = state.withLock({ $0.send(pieces, on: id) }) else { return .gone }
             while true {
                 do throws(Clock.Interruption<CancellationError>) {
-                    try await responder.clock.within(responder.limits.write) { [taken] () async throws(CancellationError) in
+                    try await responder.clock.limited(to: responder.limits.write) { [taken] () async throws(CancellationError) in
                         for await _ in taken { return }
                         throw CancellationError()
                     }
@@ -309,7 +307,7 @@
             var pieces = [Piece.fields(parcel.head, rest.isEmpty ? end : .open)]
             while true {
                 let part = rest.prefix(HTTP.Server.Responder.piece)
-                rest = rest.dropFirst(part.count)
+                rest = rest.dropFirst(HTTP.Server.Responder.piece)
                 if !part.isEmpty { pieces.append(.content(part, rest.isEmpty ? end : .open)) }
                 if rest.isEmpty, !parcel.trailers.isEmpty {
                     pieces.append(.fields(parcel.trailers, .ended))

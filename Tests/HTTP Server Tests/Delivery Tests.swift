@@ -159,6 +159,13 @@ struct `Delivery Tests` {
         #expect(delivered.content == page.content)
     }
 
+    @Test(arguments: [("bytes=0-0", "0"), ("bytes=9-9", "9"), ("bytes=0-9", "0123456789"), ("bytes=4-99", "456789")])
+    func `a range is answered from its first position to its last, both included`(range: String, part: String) {
+        let delivered = IETF.RFC.`9110`.Message.Response(delivering: Answer(text: "0123456789"), to: ranged(range), tag: Self.tag)
+        #expect(delivered.status == .partialContent)
+        #expect(delivered.content == [Byte](utf8: part))
+    }
+
     @Test
     func `an answer that is not to be stored has no tag to hold a range against, so it is answered whole`() {
         var personal = Answer(text: "0123456789")

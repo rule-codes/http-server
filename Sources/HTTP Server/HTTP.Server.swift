@@ -13,6 +13,10 @@ extension HTTP {
 }
 
 extension HTTP.Server {
+    package static let longest: Duration = .seconds(3_155_760_000)
+}
+
+extension HTTP.Server {
     public static func client(_ headers: IETF.RFC.`9110`.Message.Headers) -> String? {
         appended(forwarded, in: headers)
     }
@@ -22,7 +26,7 @@ extension HTTP.Server {
         for field in headers where field.name == name {
             var text = Substring(field.value.text)
             while text.last == "," { text = text.dropLast() }
-            if !text.isEmpty { last = text.lastIndex(of: ",").map { text[text.index(after: $0)...] } ?? text }
+            if let comma = text.lastIndex(of: ",") { last = text[comma...].dropFirst() } else if !text.isEmpty { last = text }
         }
         guard let last else { return nil }
         let value = String(last.filter { $0 != " " && $0 != "\t" })
@@ -68,9 +72,8 @@ extension HTTP.Server {
     static func forbidsIndex(_ directives: String) -> Bool {
         var rest = Substring(directives)
         while !rest.isEmpty {
-            let end = rest.firstIndex(of: ",") ?? rest.endIndex
-            if rest[..<end].trimmingPrefix(" ") == "noindex" { return true }
-            rest = end == rest.endIndex ? rest[end...] : rest[rest.index(after: end)...]
+            if rest.prefix(while: { $0 != "," }).drop(while: { $0 == " " }) == "noindex" { return true }
+            rest = rest.drop { $0 != "," }.dropFirst()
         }
         return false
     }

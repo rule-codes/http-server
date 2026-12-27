@@ -42,5 +42,22 @@
             #expect(HTTP.Server.Redaction().redacted(given) == headers([("Authorization", "<redacted>"), ("Cookie", "<redacted>"), ("Accept", "text/html")]))
             #expect(HTTP.Server.Redaction(fields: [.init(unchecked: "Accept")]).redacted(given) == headers([("Authorization", "Bearer secret"), ("Cookie", "session=s"), ("Accept", "<redacted>")]))
         }
+
+        @Test(arguments: [
+            (Duration.zero, "0"), (.milliseconds(1), "1"), (.microseconds(1_999), "1"), (.seconds(75) + .milliseconds(3), "75003"),
+            (.milliseconds(-5), "-5"), (.seconds(Int64.max), "9223372036854775807000"), (.seconds(Int64.min), "-9223372036854775808000"),
+        ])
+        func `an event states its time in whole milliseconds, however long it is`(time: Duration, stated: String) {
+            #expect(HTTP.Server.Event.answered(method: "GET", path: "/", status: 200, after: time).description == "GET / 200 \(stated) ms")
+            #expect(HTTP.Server.Event.cut(method: "GET", path: "/", after: time).description == "GET / cut off after \(stated) ms")
+        }
+
+        @Test(arguments: [
+            ("/?token=t", "/?token=<redacted>"), ("/?token", "/?token"), ("/?=t&token=a=b&", "/?=t&token=<redacted>&"),
+            ("/#a?token=t", "/#a?token=<redacted>"), ("/?#token=t", "/?#token=t"), ("/?", "/?"),
+        ])
+        func `only the value of a named field is replaced, and the rest of the target stays`(target: String, redacted: String) {
+            #expect(HTTP.Server.Redaction(query: ["token"]).redacted(target) == redacted)
+        }
     }
 #endif

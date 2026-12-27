@@ -19,7 +19,8 @@
     extension HTTP.Server.Responder.Limits.Rate {
         func left(after count: Int, waited: Duration) -> Duration? {
             guard bytes > .zero else { return nil }
-            return max(.zero, max(grace, .seconds(count) / Int(clamping: bytes)) - waited)
+            let allowed = max(grace, .seconds(count) / max(1, Int(clamping: bytes)))
+            return max(.zero, HTTP.Server.Responder.difference(allowed, waited))
         }
     }
 #endif

@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Addition
     import Byte
     import HTTP
     import HTTP_Server
@@ -16,7 +17,7 @@
                 while stage == .running,
                     let step = try engine.receive(input.extracting(taken...), at: elapsed())
                 {
-                    taken += step.count
+                    taken = max(0, min(Addition.saturating(taken, step.count), input.count))
                     if let event = step.event { receive(event, for: multiplex) }
                 }
             } catch {
@@ -100,7 +101,7 @@
         private mutating func receive(_ data: IETF.RFC.`9113`.Frame.Data) {
             let id = data.stream
             guard let exchange = exchanges[id] else { return credit(data.size) }
-            exchanges[id]?.count += data.bytes.count
+            exchanges[id]?.count = Addition.saturating(exchange.count, data.bytes.count)
             if data.end == .ended, exchange.isArriving { exchanges[id]?.progress = .ended([]) }
             guard !(exchanges[id]?.isWrong ?? false) else {
                 credit(data.size)

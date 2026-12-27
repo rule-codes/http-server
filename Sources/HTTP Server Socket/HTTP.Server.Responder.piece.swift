@@ -6,16 +6,14 @@
     import Stream
 
     extension HTTP.Server.Responder {
-        static let piece = 64 * 1024
+        static let piece = 65_536
 
         func write<Writer: Stream.Writer & ~Copyable & Sendable>(_ bytes: [Byte], to writer: inout Writer) async throws(Clock.Interruption<Writer.Failure>) {
-            var start = 0
-            while start < bytes.count {
-                let end = min(start + Self.piece, bytes.count)
-                try await clock.within(limits.write) { () async throws(Writer.Failure) in
-                    try await writer.write(bytes.span.extracting(start..<end))
-                }
-                start = end
+            var rest = bytes[...]
+            while !rest.isEmpty {
+                let part = rest.prefix(Self.piece)
+                try await clock.limited(to: limits.write) { () async throws(Writer.Failure) in try await writer.write(part.span) }
+                rest = rest.dropFirst(Self.piece)
             }
         }
 
@@ -32,7 +30,7 @@
             guard isWhole else { return await writer.close() }
             var held: Writer? = consume writer
             do throws(Clock.Interruption<Writer.Failure>) {
-                try await clock.within(limits.write) { () async throws(Writer.Failure) in try await held.take()?.finish() }
+                try await clock.limited(to: limits.write) { () async throws(Writer.Failure) in try await held.take()?.finish() }
             } catch {}
         }
     }

@@ -47,9 +47,9 @@ extension HTTP.Server.Crawl.Page {
     }
 
     public var title: String? {
-        Self.range(of: "<title>", in: Substring(html)).flatMap { start in
-            Self.range(of: "</title>", in: html[start.upperBound...]).map { Self.decoded(String(html[start.upperBound..<$0.lowerBound])) }
-        }
+        Self.halves(of: Substring(html), around: "<title>")
+            .flatMap { Self.halves(of: $0.after, around: "</title>") }
+            .map { Self.decoded(String($0.before)) }
     }
 
     public var description: String? { meta("description").first }
@@ -75,23 +75,27 @@ extension HTTP.Server.Crawl.Page {
     }
 
     public var text: String {
-        var body = Self.range(of: "<body", in: Substring(html)).map { String(html[$0.lowerBound...]) } ?? html
-        for (start, end) in [("<style", "</style>"), ("<script", "</script>")] {
-            while let open = Self.range(of: start, in: Substring(body)), let close = Self.range(of: end, in: body[open.upperBound...]) {
-                body.removeSubrange(open.lowerBound..<close.upperBound)
-            }
+        let page = Substring(html)
+        var rest = Self.halves(of: page, around: "<body").map { page.dropFirst($0.before.count) } ?? page
+        var text = String()
+        text.reserveCapacity(rest.utf8.count)
+        while let open = Self.halves(of: rest, around: "<"), let (after, mark) = Self.closed(open.after) {
+            text += open.before
+            text += mark
+            rest = after
         }
-        return Self.decoded(Self.untagged(body)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text += rest
+        return Self.decoded(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     public var weight: Int {
-        var weight = html.utf8.count
+        var weight = 0
         var rest = Substring(html)
-        while let open = Self.range(of: "<style>", in: rest), let close = Self.range(of: "</style>", in: rest[open.upperBound...]) {
-            weight -= rest[open.lowerBound..<close.upperBound].utf8.count
-            rest = rest[close.upperBound...]
+        while let open = Self.halves(of: rest, around: "<style>"), let close = Self.halves(of: open.after, around: "</style>") {
+            weight &+= open.before.utf8.count
+            rest = close.after
         }
-        return weight
+        return weight &+ rest.utf8.count
     }
 
     static func isPage(_ response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> Bool {
@@ -103,26 +107,20 @@ extension HTTP.Server.Crawl.Page {
         String(decoding: (response.content ?? []).map(\.bitPattern), as: UTF8.self)
     }
 
-    private static func range(of marker: String, in text: Substring) -> Range<String.Index>? {
-        var start = text.startIndex
-        while start < text.endIndex {
-            if text[start...].starts(with: marker) { return start..<text.index(start, offsetBy: marker.count) }
-            text.formIndex(after: &start)
+    static func halves(of text: Substring, around marker: String) -> (before: Substring, after: Substring)? {
+        var rest = text
+        while let first = marker.first, let found = rest.firstIndex(of: first) {
+            let tail = rest[found...]
+            if tail.starts(with: marker) { return (text[..<found], tail.dropFirst(marker.count)) }
+            rest = tail.dropFirst()
         }
         return nil
     }
 
-    private static func untagged(_ html: String) -> String {
-        var untagged = String()
-        untagged.reserveCapacity(html.utf8.count)
-        var rest = Substring(html)
-        while let open = rest.firstIndex(of: "<"), let close = rest[open...].firstIndex(of: ">") {
-            untagged += rest[..<open]
-            untagged += " "
-            rest = rest[rest.index(after: close)...]
-        }
-        untagged += rest
-        return untagged
+    private static func closed(_ tag: Substring) -> (after: Substring, mark: String)? {
+        if tag.hasPrefix("style"), let style = halves(of: tag, around: "</style>") { return (style.after, "") }
+        if tag.hasPrefix("script"), let script = halves(of: tag, around: "</script>") { return (script.after, "") }
+        return halves(of: tag, around: ">").map { ($0.after, " ") }
     }
 
     public static func decoded(_ text: String) -> String {
@@ -130,25 +128,25 @@ extension HTTP.Server.Crawl.Page {
         var decoded = String()
         decoded.reserveCapacity(text.utf8.count)
         var rest = Substring(text)
-        while let start = rest.firstIndex(of: "&") {
-            decoded += rest[..<start]
-            rest = rest[start...]
-            let (character, length) = entity(rest)
-            decoded.append(character)
-            rest = rest.dropFirst(length)
+        while !rest.isEmpty {
+            decoded += rest.prefix { $0 != "&" }
+            rest = rest.drop { $0 != "&" }
+            if let (character, after) = entity(rest) {
+                decoded.append(character)
+                rest = after
+            }
         }
-        decoded += rest
         return decoded
     }
 
-    private static func entity(_ rest: Substring) -> (Character, Int) {
-        if rest.hasPrefix("&lt;") { return ("<", 4) }
-        if rest.hasPrefix("&gt;") { return (">", 4) }
-        if rest.hasPrefix("&quot;") { return ("\"", 6) }
-        if rest.hasPrefix("&#39;") { return ("'", 5) }
-        if rest.hasPrefix("&apos;") { return ("'", 6) }
-        if rest.hasPrefix("&amp;") { return ("&", 5) }
-        return ("&", 1)
+    private static func entity(_ rest: Substring) -> (Character, Substring)? {
+        if rest.hasPrefix("&lt;") { return ("<", rest.dropFirst(4)) }
+        if rest.hasPrefix("&gt;") { return (">", rest.dropFirst(4)) }
+        if rest.hasPrefix("&quot;") { return ("\"", rest.dropFirst(6)) }
+        if rest.hasPrefix("&#39;") { return ("'", rest.dropFirst(5)) }
+        if rest.hasPrefix("&apos;") { return ("'", rest.dropFirst(6)) }
+        if rest.hasPrefix("&amp;") { return ("&", rest.dropFirst(5)) }
+        return rest.first.map { ($0, rest.dropFirst()) }
     }
 }
 

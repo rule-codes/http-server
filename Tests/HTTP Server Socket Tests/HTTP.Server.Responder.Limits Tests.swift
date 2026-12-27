@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Async_Shutdown
     import Byte
     import Cardinal
     import Clock_Concurrency
@@ -7,6 +8,7 @@
     import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import IETF_RFC_9113
     import Testing
 
     @Suite struct `HTTP.Server.Responder.Limits Tests` {
@@ -386,6 +388,75 @@
             continuation.yield([Byte](utf8: "data: two"))
             #expect(await client.read(until: "data: two").contains("data: two"))
             continuation.finish()
+        }
+
+        static let endless = Duration(attoseconds: .max)
+
+        static func unlimited(_ answer: @escaping @Sendable (IETF.RFC.`9110`.Message.Request<[Byte]>) async -> HTTP.Server.Answer) -> HTTP.Server.Responder {
+            var responder = HTTP.Server.Responder(limit: { _ in .max }, deadline: endless, log: { _ in }, answer: answer)
+            responder.limits = HTTP.Server.Responder.Limits(
+                head: endless,
+                silence: endless,
+                pause: endless,
+                write: endless,
+                rate: HTTP.Server.Responder.Limits.Rate(grace: endless, bytes: Cardinal(UInt.max))
+            )
+            return responder
+        }
+
+        @Test
+        func `the longest time a duration can state is a limit like any other over HTTP1`() async throws {
+            var served = Served(by: Self.unlimited { .whole(plain("got \(($0.content ?? []).count)")) })
+            for _ in 0..<2 {
+                try await served.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhello")
+                #expect(try await served.read(until: "got 5").hasPrefix("HTTP/1.1 200"))
+            }
+            try await served.send("nonsense\r\n\r\n")
+            #expect(try await served.read(until: "\u{0}").hasPrefix("HTTP/1.1 400"))
+            await served.task.value
+        }
+
+        @Test
+        func `the longest time a duration can state is a limit like any other over HTTP2`() async throws {
+            var client = try Multiplexed(by: Self.unlimited { .whole(plain("got \(($0.content ?? []).count)")) })
+            for _ in 0..<2 {
+                let id = try await client.ask("POST", "/", end: .open)
+                try await client.send("hello", on: id, end: .ended)
+                #expect(try await client.answer(on: id).text == "got 5")
+            }
+            client.served.shutdown.request()
+            try await client.read { _ in false }
+            let goaway = client.goaway
+            #expect(goaway?.code == HTTP2.Error.Code.none)
+            await client.close()
+        }
+
+        @Test
+        func `a server asked to stop within the longest time stops once its answers are done`() async throws {
+            let responder = Self.unlimited { _ in .whole(plain("here")) }
+            let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
+            let running = Task { await listener.run(within: Self.endless) }
+            let client = try #require(Client(port: Int(listener.port.value)))
+            defer { client.close() }
+            client.send(Self.request)
+            #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
+            running.cancel()
+            await running.value
+        }
+
+        @Test
+        func `a server with room for every connection answers a second while the first is idle`() async throws {
+            let events = Events()
+            let (server, port) = try await started(Self.echoing(connections: Cardinal(UInt.max), on: Moved(), events), events)
+            defer { server.cancel() }
+            let idle = try #require(Client(port: port))
+            defer { idle.close() }
+            idle.send(Self.request)
+            #expect(await idle.read(until: "here").hasPrefix("HTTP/1.1 200"))
+            let other = try #require(Client(port: port))
+            defer { other.close() }
+            other.send(Self.request)
+            #expect(await other.read(until: "here").hasPrefix("HTTP/1.1 200"))
         }
     }
 #endif

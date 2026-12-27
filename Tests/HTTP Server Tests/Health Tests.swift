@@ -94,6 +94,12 @@ import Testing
         #expect(answer.status == .serviceUnavailable)
         #expect((answer.content ?? []).isEmpty)
     }
+
+    @Test
+    func `a probe may take the longest time a duration can state`() async throws {
+        let probe = HTTP.Server.Probe(deadline: Duration(attoseconds: .max)) { true }
+        #expect(try #require(await HTTP.Server.Health([probe]).answer(request("/health"))).status == .ok)
+    }
 }
 
 final class Touched: Sendable {

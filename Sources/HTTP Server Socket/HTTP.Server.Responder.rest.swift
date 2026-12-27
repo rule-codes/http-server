@@ -30,11 +30,11 @@
             on clock: Clocked
         ) async where Reader.End == Void, Clocked.Duration == Duration {
             var discarded = Stream.Messages(rest, Discard(), limit: Cardinal(UInt(4096)))
-            let end = clock.now.advanced(by: deadline ?? Self.deadline)
+            let end = clock.instant(after: deadline ?? Self.deadline)
             var isSending = true
             while isSending {
                 do {
-                    isSending = try await clock.within(.at(min(end, clock.now.advanced(by: Self.silence)))) { () async throws(Never) in
+                    isSending = try await clock.limited(by: min(end, clock.instant(after: Self.silence))) { () async throws(Never) in
                         await Self.isSending(&discarded)
                     }
                 } catch {
@@ -59,12 +59,12 @@
             first: Bool,
             on clock: Clocked
         ) async -> Arriving where Reader.End == Void, Clocked.Duration == Duration {
-            var end = clock.now.advanced(by: first ? limits.head : limits.silence)
+            var end = clock.instant(after: first ? limits.head : limits.silence)
             var isBegun = false
             while true {
                 let event: Decoder.Event?
                 do throws(Clock.Interruption<Messages<Reader>.Failure>) {
-                    event = try await clock.within(.at(end)) { () async throws(Messages<Reader>.Failure) in try await messages.next() }
+                    event = try await clock.limited(by: end) { () async throws(Messages<Reader>.Failure) in try await messages.next() }
                 } catch {
                     switch error {
                     case .expired:
@@ -77,7 +77,7 @@
                 switch event {
                 case .begun:
                     isBegun = true
-                    if !first { end = clock.now.advanced(by: limits.head) }
+                    if !first { end = clock.instant(after: limits.head) }
 
                 case .multiplexed:
                     return .multiplexed

@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Addition
     import HTTP
     import HTTP_Server
     import IETF_RFC_9113
@@ -71,7 +72,7 @@
             refusals += 1
             reset(id, code)
             let now = elapsed()
-            if now - since >= engine.limits.period {
+            if HTTP.Server.Responder.difference(now, since) >= engine.limits.period {
                 since = now
                 faults = 0
             }
@@ -91,7 +92,7 @@
             turns.removeAll { $0 == id }
             credit(exchange.arrived.count)
             guard exchanges.isEmpty else { return }
-            end = elapsed() + silence
+            end = HTTP.Server.Responder.sum(elapsed(), silence)
             idler.take()?.finish()
             if stopping { wake() }
         }
@@ -99,13 +100,13 @@
 
     extension HTTP.Server.Responder.Multiplex.State {
         mutating func credit(_ count: Int) {
-            owed = credited(owed + count, on: .connection)
+            owed = credited(Addition.saturating(owed, count), on: .connection)
         }
 
         mutating func credit(_ count: Int, on id: IETF.RFC.`9113`.Stream.ID) {
             credit(count)
             guard let exchange = exchanges[id], exchange.isArriving else { return }
-            let owed = credited(exchange.owed + count, on: id)
+            let owed = credited(Addition.saturating(exchange.owed, count), on: id)
             exchanges[id]?.owed = owed
         }
 
@@ -138,13 +139,13 @@
             case .arriving, .ended: break
             }
             let count = exchange.arrived.count
-            guard max(exchange.taken + count, exchange.declared ?? 0) <= limit else {
+            guard max(Addition.saturating(exchange.taken, count), exchange.declared ?? 0) <= limit else {
                 exchanges[id]?.progress = .over
                 return .failed(.tooLong(limit: limit))
             }
             guard count == 0 else {
                 exchanges[id]?.arrived = []
-                exchanges[id]?.taken += count
+                exchanges[id]?.taken = Addition.saturating(exchange.taken, count)
                 credit(count, on: id)
                 return .bytes(exchange.arrived)
             }
@@ -155,7 +156,7 @@
                 turns.append(id)
                 wake()
             }
-            let (arrived, reader) = AsyncStream<Never>.makeStream()
+            let (arrived, reader) = AsyncStream<Never>.pair()
             exchanges[id]?.reader = reader
             let left = limits.rate?.left(after: exchange.taken, waited: exchange.waited)
             return .wait(arrived, within: left.map { min(limits.pause, $0) } ?? limits.pause)

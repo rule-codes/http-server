@@ -118,7 +118,7 @@
                         var rest = chunk[...]
                         while !rest.isEmpty {
                             let part = rest.prefix(Self.piece)
-                            rest = rest.dropFirst(part.count)
+                            rest = rest.dropFirst(Self.piece)
                             let outcome = await multiplex.send([.content(part, .open)], on: id)
                             guard outcome == .whole else { return outcome }
                         }

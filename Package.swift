@@ -24,6 +24,7 @@ let package = Package(
         .trait(name: "Socket", description: "A responder that serves HTTP/1.1 and HTTP/2 over socket, stream, RFC 9112 and RFC 9113, built from the same function"),
     ],
     dependencies: [
+        .package(url: "https://github.com/rule-codes/addition", branch: "main"),
         .package(url: "https://github.com/rule-codes/async", branch: "main", traits: ["Semaphore"]),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
@@ -62,6 +63,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/process", branch: "main", traits: ["IO"]),
         .package(url: "https://github.com/rule-codes/ownership", branch: "main"),
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
+        .package(url: "https://github.com/rule-codes/subtraction", branch: "main"),
         .package(url: "https://github.com/rule-codes/io", branch: "main"),
         .package(url: "https://github.com/rule-codes/ip-address", branch: "main"),
         .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
@@ -111,6 +113,8 @@ let package = Package(
         .target(
             name: "HTTP Server Socket",
             dependencies: [
+                .product(name: "Addition", package: "addition", condition: .when(traits: ["Socket"])),
+                .product(name: "Subtraction", package: "subtraction", condition: .when(traits: ["Socket"])),
                 .target(name: "HTTP Server"),
                 .product(name: "Async Shutdown", package: "async", condition: .when(traits: ["Socket"])),
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Socket"])),

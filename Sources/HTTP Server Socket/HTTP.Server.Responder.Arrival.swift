@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Addition
     import Byte
     import Cardinal
     import Clock_Concurrency
@@ -119,7 +120,7 @@
                 case .body(let bytes):
                     guard bytes.count <= room else { return nil }
                     room -= bytes.count
-                    state.withLock { $0.count += bytes.count }
+                    state.withLock { $0.count = Addition.saturating($0.count, bytes.count) }
 
                 case .end(let trailers):
                     return trailers
@@ -176,12 +177,12 @@
 
         func isRestSmall(within bound: Int) -> Bool {
             state.withLock { state in
-                !state.expects && (declared.map { $0 - state.count <= bound } ?? true)
+                !state.expects && (declared.map { $0 <= Addition.saturating(state.count, bound) } ?? true)
             }
         }
 
         func end() -> AsyncStream<Never> {
-            let (stream, continuation) = AsyncStream<Never>.makeStream()
+            let (stream, continuation) = AsyncStream<Never>.pair()
             state.withLock { state in
                 if case .arriving = state.progress { state.end = continuation } else { continuation.finish() }
             }
@@ -198,10 +199,10 @@
             let left = state.withLock { rate?.left(after: $0.count, waited: $0.waited) }
             let start = clock.now
             defer {
-                let spent = start.duration(to: clock.now)
-                state.withLock { $0.waited += spent }
+                let spent = clock.spent(since: start)
+                state.withLock { $0.waited = HTTP.Server.Responder.sum($0.waited, spent) }
             }
-            return try await clock.within(left.map { min(pause, $0) } ?? pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
+            return try await clock.limited(to: left.map { min(pause, $0) } ?? pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
                 try await HTTP.Server.Responder.event(of: &messages)
             }
         }
@@ -244,8 +245,8 @@
 
         private func count(_ more: Int) -> Bool {
             state.withLock { state in
-                state.over = more > limit - state.count
-                state.count += more
+                state.count = Addition.saturating(state.count, more)
+                state.over = state.count > limit
                 return state.over
             }
         }

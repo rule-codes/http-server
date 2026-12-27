@@ -36,7 +36,7 @@
                 }
                 return ended
             }
-            try ended.get()
+            if case .failure(let error) = ended { throw error }
         }
 
         public func bind(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port) async throws(Error) -> Listener {
@@ -75,7 +75,7 @@
                 group.cancelAll()
                 return ended
             }
-            try ended.get()
+            if case .failure(let error) = ended { throw error }
         }
     }
 

@@ -59,19 +59,11 @@ extension HTTP.Server.Crawl {
     public var indexed: [Page] { pages.values.filter(\.indexed).sorted { $0.path.text < $1.path.text } }
 
     public func open(_ path: IETF.RFC.`9110`.Target) -> Bool {
-        let crawler: IETF.RFC.`9309`.User.Agent
-        let target: IETF.RFC.`9309`.Path
-        do throws(IETF.RFC.`9309`.User.Agent.Error) {
-            crawler = try IETF.RFC.`9309`.User.Agent("*")
+        do {
+            return robots.allows(try IETF.RFC.`9309`.Path(path.text), for: try IETF.RFC.`9309`.User.Agent("*"))
         } catch {
             return false
         }
-        do throws(IETF.RFC.`9309`.Path.Error) {
-            target = try IETF.RFC.`9309`.Path(path.text)
-        } catch {
-            return false
-        }
-        return robots.allows(target, for: crawler)
     }
 
     public func violations() -> [HTTP.Server.Crawl.Violation] {

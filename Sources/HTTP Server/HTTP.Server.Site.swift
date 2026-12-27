@@ -54,10 +54,9 @@ extension HTTP.Server.Site {
             if asset.lasting { answer.last() }
             return IETF.RFC.`9110`.Message.Response(delivering: answer, to: request)
         }
-        guard retrieval, !directory, asset(parents + [Self.index]) != nil else { return absent(request) }
-        let reference = request.target.reference ?? "/"
-        let end = reference.firstIndex(of: "?") ?? reference.endIndex
-        return IETF.RFC.`9110`.Message.Response(moved: reference[..<end] + "/" + reference[end...])
+        guard retrieval, !directory, asset(parents + [Self.index]) != nil, let reference = request.target.reference else { return absent(request) }
+        guard let mark = reference.firstIndex(of: "?") else { return IETF.RFC.`9110`.Message.Response(moved: reference + "/") }
+        return IETF.RFC.`9110`.Message.Response(moved: reference[..<mark] + "/" + reference[mark...])
     }
 
     private func asset(_ segments: [String]) -> HTTP.Server.Asset? {

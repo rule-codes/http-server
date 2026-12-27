@@ -98,8 +98,8 @@
                 let written = await isWritten(framing.head, to: &writer)
                 return await resume(written && keeping, writer, arrival, isWhole: written)
             }
-            let (relay, feed) = AsyncStream<Part>.makeStream()
-            let (written, room) = AsyncStream<Void>.makeStream()
+            let (relay, feed) = AsyncStream<Part>.pair()
+            let (written, room) = AsyncStream<Void>.pair()
             let pump = Task {
                 if let chunks {
                     var written = written.makeAsyncIterator()
@@ -235,7 +235,7 @@
                 headers.append(keepAlive)
             }
             let length: IETF.RFC.`9112`.Message.Body.Length =
-                if coded { .chunked } else if let stated { .length(Cardinal(UInt(stated))) } else { .untilClose }
+                if coded { .chunked } else if let stated { .length(Cardinal(UInt(clamping: stated))) } else { .untilClose }
             let head = IETF.RFC.`9112`.Response.Head(
                 line: IETF.RFC.`9112`.Response.Line(version: IETF.RFC.`9112`.Version.value, status: answer.status, reason: answer.reason),
                 headers: headers,

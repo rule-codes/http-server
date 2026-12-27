@@ -76,7 +76,7 @@
 
         private static func elapsed<Clocked: Clock.`Protocol`>(on clock: Clocked) -> @Sendable () -> Duration where Clocked.Duration == Duration {
             let start = clock.now
-            return { start.duration(to: clock.now) }
+            return { clock.spent(since: start) }
         }
     }
 #endif

@@ -40,6 +40,10 @@
             )
         }
 
+        mutating func wait(for spent: Duration) {
+            waited = HTTP.Server.Responder.sum(waited, spent)
+        }
+
         var isArriving: Bool {
             if case .arriving = progress { true } else { false }
         }

@@ -235,7 +235,7 @@
             guard let deadline else {
                 do throws(Failure) { return try await work() } catch { throw .failed(error) }
             }
-            return try await clock.within(deadline, work)
+            return try await clock.limited(to: deadline, work)
         }
 
         private func timed(_ answer: nonisolated(nonsending) () async -> Reply) async -> Reply? {

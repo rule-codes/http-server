@@ -42,12 +42,13 @@
         public func redacted(_ target: String) -> String {
             if let prefix = prefixes.first(where: target.hasPrefix), target != prefix { return "\(prefix)\(HTTP.Exchange.Redaction.placeholder)" }
             guard !query.isEmpty, let mark = target.firstIndex(of: "?") else { return target }
-            let fragment = target[mark...].firstIndex(of: "#") ?? target.endIndex
-            let pairs = target[target.index(after: mark)..<fragment].split(separator: "&", omittingEmptySubsequences: false).map { pair in
+            let asked = target[mark...]
+            let (fields, fragment) = if let hash = asked.firstIndex(of: "#") { (asked[..<hash], asked[hash...]) } else { (asked, "") }
+            let pairs = fields.dropFirst().split(separator: "&", omittingEmptySubsequences: false).map { pair in
                 guard let equals = pair.firstIndex(of: "="), query.contains(String(pair[..<equals])) else { return String(pair) }
                 return "\(pair[..<equals])=\(HTTP.Exchange.Redaction.placeholder)"
             }
-            return "\(target[..<mark])?\(pairs.joined(separator: "&"))\(target[fragment...])"
+            return "\(target[..<mark])?\(pairs.joined(separator: "&"))\(fragment)"
         }
     }
 #endif

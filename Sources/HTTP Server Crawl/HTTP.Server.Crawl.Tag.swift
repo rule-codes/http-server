@@ -13,13 +13,14 @@ extension HTTP.Server.Crawl.Tag {
 
     public static func all(in html: String) -> [Self] {
         var tags: [Self] = []
-        var index = html.startIndex
-        while let open = html[index...].firstIndex(of: "<") {
-            index = html.index(after: open)
-            var rest = html[index...]
-            guard let tag = Self(reading: &rest) else { continue }
-            tags.append(tag)
-            index = rest.startIndex
+        var left = html.drop { $0 != "<" }.dropFirst()
+        while !left.isEmpty {
+            var rest = left
+            if let tag = Self(reading: &rest) {
+                tags.append(tag)
+                left = rest
+            }
+            left = left.drop { $0 != "<" }.dropFirst()
         }
         return tags
     }
@@ -27,19 +28,18 @@ extension HTTP.Server.Crawl.Tag {
     private init?(reading rest: inout Substring) {
         guard let first = rest.first, first.isASCII, first.isLetter else { return nil }
         let name = rest.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        rest = rest[name.endIndex...]
+        rest = rest.drop { $0.isASCII && ($0.isLetter || $0.isNumber) }
         var attributes: [String: String] = [:]
         while let space = rest.first, space.isWhitespace {
             let after = rest.drop { $0.isWhitespace }
             let key = after.prefix { !$0.isWhitespace && $0 != "=" && $0 != ">" && $0 != "/" }
             guard !key.isEmpty else { break }
-            rest = after[key.endIndex...]
+            rest = after.drop { !$0.isWhitespace && $0 != "=" && $0 != ">" && $0 != "/" }
             var value = ""
             if rest.hasPrefix("=\"") {
-                let quoted = rest.dropFirst(2)
-                if let close = quoted.firstIndex(of: "\"") {
-                    value = HTTP.Server.Crawl.Page.decoded(String(quoted[..<close]))
-                    rest = quoted[quoted.index(after: close)...]
+                if let quoted = HTTP.Server.Crawl.Page.halves(of: rest.dropFirst(2), around: "\"") {
+                    value = HTTP.Server.Crawl.Page.decoded(String(quoted.before))
+                    rest = quoted.after
                 }
             }
             attributes[key.lowercased()] = value

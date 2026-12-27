@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import Addition
     import Byte
     import HTTP
     import HTTP_Server
@@ -6,7 +7,7 @@
     import IETF_RFC_9113
 
     extension HTTP.Server.Responder.Multiplex.State {
-        static let share = 16 * 1024
+        static let share = 16_384
 
         static let proceed = [
             IETF.RFC.`7541`.Field(
@@ -20,7 +21,7 @@
             guard bytes.isEmpty else { return .bytes(bytes) }
             if stopping, exchanges.isEmpty { finish() }
             guard stage == .running else { return .ended }
-            let (woken, writer) = AsyncStream<Never>.makeStream()
+            let (woken, writer) = AsyncStream<Never>.pair()
             self.writer = writer
             return .wait(woken)
         }
@@ -47,7 +48,7 @@
         }
 
         private mutating func waiting(on id: IETF.RFC.`9113`.Stream.ID) -> AsyncStream<Void> {
-            let (taken, sender) = AsyncStream<Void>.makeStream()
+            let (taken, sender) = AsyncStream<Void>.pair()
             exchanges[id]?.sender = sender
             exchanges[id]?.sent = 0
             return taken
@@ -55,8 +56,8 @@
 
         private mutating func fill() {
             var stalled = 0
-            while engine.output.count < HTTP.Server.Responder.piece, stalled < turns.count {
-                let id = turns.removeFirst()
+            while engine.output.count < HTTP.Server.Responder.piece, stalled < turns.count, let id = turns.first {
+                turns.removeFirst()
                 stalled = isSent(on: id) ? 0 : stalled + 1
                 if exchanges[id]?.isWaiting ?? false { turns.append(id) }
             }
@@ -82,7 +83,7 @@
                     abandon(id)
                     return false
                 }
-                exchanges[id]?.pieces.removeFirst()
+                _ = exchanges[id]?.pieces.popFirst()
                 hasEnded = end == .ended
 
             case .content(let content, let end):
@@ -97,12 +98,12 @@
                     abandon(id)
                     return false
                 }
-                let sent = count - left.count
+                let sent = max(0, count - left.count)
                 guard sent > 0 || content.isEmpty else { return false }
-                exchanges[id]?.sent += sent
+                exchanges[id]?.sent = Addition.saturating(exchange.sent, sent)
                 let rest = content.dropFirst(sent)
                 if rest.isEmpty {
-                    exchanges[id]?.pieces.removeFirst()
+                    _ = exchanges[id]?.pieces.popFirst()
                 } else {
                     exchanges[id]?.pieces[exchange.pieces.startIndex] = .content(rest, end)
                 }

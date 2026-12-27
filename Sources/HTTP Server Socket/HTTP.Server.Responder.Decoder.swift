@@ -22,9 +22,8 @@
                 return .message(.begun, consumed: 0)
             }
             if !preface.isEmpty {
-                let count = min(input.count, preface.count)
-                if (0..<count).allSatisfy({ input[$0] == preface[$0] }) {
-                    return count == preface.count ? .message(.multiplexed, consumed: 0) : .more(consumed: 0)
+                if isPrefaced(input) {
+                    return input.count < preface.count ? .more(consumed: 0) : .message(.multiplexed, consumed: 0)
                 }
                 preface = []
             }
@@ -39,6 +38,13 @@
             case .skipped(let consumed):
                 return .skipped(consumed: consumed)
             }
+        }
+
+        private func isPrefaced(_ input: Span<Byte>) -> Bool {
+            for index in input.indices where index < preface.count {
+                if input[index] != preface[index] { return false }
+            }
+            return true
         }
 
         mutating func end(

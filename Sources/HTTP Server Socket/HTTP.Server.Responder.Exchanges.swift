@@ -59,7 +59,7 @@
         }
 
         func switched(_ id: Int) -> AsyncStream<Never> {
-            let (stop, continuation) = AsyncStream<Never>.makeStream()
+            let (stop, continuation) = AsyncStream<Never>.pair()
             let task = state.withLock { state in
                 state.phases[id] = .switched
                 if state.stopping { continuation.finish() } else { state.stops[id] = continuation }
@@ -78,12 +78,7 @@
                 guard let grace else { return idle }
                 state.timers.append(
                     Task {
-                        do {
-                            try await self.clock.sleep(for: grace)
-                        } catch {
-                            return
-                        }
-                        self.expire()
+                        if await self.clock.pause(for: grace) { self.expire() }
                     }
                 )
                 return idle
@@ -122,7 +117,7 @@
         }
 
         func room(below limit: Int) async {
-            let (freed, continuation) = AsyncStream<Void>.makeStream()
+            let (freed, continuation) = AsyncStream<Void>.pair()
             let isFull = state.withLock { state in
                 guard state.tasks.count >= limit else { return false }
                 state.freed = continuation
