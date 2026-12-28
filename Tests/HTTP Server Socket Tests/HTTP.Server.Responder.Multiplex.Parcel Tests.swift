@@ -58,7 +58,8 @@
 
         @Test
         func `a streamed answer to HEAD is its head alone`() async throws {
-            let responder = Self.responder(Events(), isStreamed: true) { Whole(status: .ok, headers: [Self.field("Content-Length", "4")], content: [Byte](utf8: "here")) }
+            let events = Events()
+            let responder = Self.responder(events, isStreamed: true) { Whole(status: .ok, headers: [Self.field("Content-Length", "4")], content: [Byte](utf8: "here")) }
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("HEAD", "/")
             let answer = try await client.answer(on: id)
@@ -66,6 +67,8 @@
             #expect(answer.heads.count == 1)
             #expect(answer.heads.first?["content-length"] == "4")
             #expect(answer.body.isEmpty)
+            #expect(events.all.count == 1)
+            #expect(events.all.contains { if case .answered("HEAD", "/", 200, _) = $0 { true } else { false } })
             await client.close()
         }
 

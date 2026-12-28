@@ -31,16 +31,18 @@
         ) -> AsyncStream<Void>? {
             guard exchanges[id] != nil else { return nil }
             exchanges[id]?.expects = false
-            exchanges[id]?.pieces += pieces
-            if !turns.contains(id) { turns.append(id) }
-            wake()
+            queue(pieces, on: id)
             return waiting(on: id)
         }
 
         mutating func invite(on id: IETF.RFC.`9113`.Stream.ID) {
             exchanges[id]?.expects = false
-            exchanges[id]?.pieces = [.fields(Self.proceed, .open)]
-            turns.append(id)
+            queue([.fields(Self.proceed, .open)], on: id)
+        }
+
+        private mutating func queue(_ pieces: [HTTP.Server.Responder.Multiplex.Piece], on id: IETF.RFC.`9113`.Stream.ID) {
+            exchanges[id]?.pieces += pieces
+            if !turns.contains(id) { turns.append(id) }
             wake()
         }
 
@@ -81,7 +83,7 @@
             let hasEnded: Bool
             switch piece {
             case .fields(let fields, let end):
-                isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in
+                attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in
                     try engine.send(fields, on: id, end: end)
                 }
                 _ = exchanges[id]?.pieces.popFirst()
@@ -91,7 +93,7 @@
                 var left = content.prefix(Self.share)
                 let count = left.count
                 let part = count == content.count ? end : .open
-                isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in
+                attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in
                     try engine.send(&left, on: id, end: part)
                 }
                 let sent = max(0, count - left.count)
@@ -107,7 +109,7 @@
 
         private mutating func conclude(_ id: IETF.RFC.`9113`.Stream.ID) {
             if engine.state(of: id) != .closed {
-                isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.reset(id, .none) }
+                attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.reset(id, .none) }
             }
             remove(id)
         }

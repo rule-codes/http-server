@@ -38,7 +38,7 @@
                     elapsed: elapsed
                 )
                 if let widening = multiplexing.widening {
-                    state.isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in
+                    state.attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in
                         try engine.credit(widening, on: .connection)
                     }
                 }
@@ -237,7 +237,6 @@
             while isWhole, let bytes = await outgoing() {
                 isWhole = await responder.isWritten(bytes, to: &writer)
             }
-            cut()
             await responder.end(writer, isWhole: isWhole && !Task.isCancelled)
         }
 

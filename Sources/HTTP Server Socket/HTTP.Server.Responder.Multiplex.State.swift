@@ -27,20 +27,14 @@
     }
 
     extension HTTP.Server.Responder.Multiplex.State {
-        @discardableResult
-        mutating func isDone(
+        mutating func attempt(
             _ act: (inout IETF.RFC.`9113`.Connection) throws(IETF.RFC.`9113`.Connection.Error) -> Void
-        ) -> Bool {
-            do throws(IETF.RFC.`9113`.Connection.Error) {
-                try act(&engine)
-                return true
-            } catch {
-                return false
-            }
+        ) {
+            do throws(IETF.RFC.`9113`.Connection.Error) { try act(&engine) } catch {}
         }
 
         mutating func leave(_ code: IETF.RFC.`9113`.Error.Code) {
-            isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.goaway(code) }
+            attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.goaway(code) }
             finish()
         }
 
@@ -62,13 +56,13 @@
         mutating func drain() {
             if stage == .running {
                 stopping = true
-                isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.goaway() }
+                attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.goaway() }
                 wake()
             }
         }
 
         mutating func reset(_ id: IETF.RFC.`9113`.Stream.ID, _ code: IETF.RFC.`9113`.Error.Code) {
-            isDone { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.reset(id, code) }
+            attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.reset(id, code) }
             abandon(id)
             wake()
         }
@@ -93,7 +87,6 @@
         mutating func remove(_ id: IETF.RFC.`9113`.Stream.ID) {
             guard let exchange = exchanges.removeValue(forKey: id) else { return }
             if let reader = exchange.reader { signals.append(.ended(reader)) }
-            if let sender = exchange.sender { signals.append(.gone(sender)) }
             turns.removeAll { $0 == id }
             credit(exchange.arrived.count)
             guard exchanges.isEmpty else { return }
@@ -121,11 +114,9 @@
                 Int64(owed) >= window.available,
                 let increment = UInt32(exactly: owed).flatMap(
                     IETF.RFC.`9113`.Frame.Window.Increment.init(rawValue:)
-                ),
-                isDone({ engine throws(IETF.RFC.`9113`.Connection.Error) in
-                    try engine.credit(increment, on: id)
-                })
+                )
             else { return owed }
+            attempt { engine throws(IETF.RFC.`9113`.Connection.Error) in try engine.credit(increment, on: id) }
             wake()
             return 0
         }

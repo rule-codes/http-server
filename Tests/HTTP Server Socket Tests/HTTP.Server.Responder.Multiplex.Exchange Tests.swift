@@ -67,19 +67,20 @@
 
         @Test
         func `the trailers of a body are unknown until it has ended`() async throws {
-            let early = Async.Gate()
-            let responder = HTTP.Server.Responder(
+            let clock = Moved()
+            var responder = HTTP.Server.Responder(
                 log: { _ in },
                 arriving: { request in
                     let before = request.content?.trailers?.count
-                    early.open()
                     _ = await Self.failure(of: request.content)
                     return .whole(plain("\(before ?? -1) then \(request.content?.trailers?.count ?? -1)"))
                 }
             )
+            responder.clock = clock
+            responder.deadline = nil
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("POST", "/", end: .open)
-            await early.wait()
+            await clock.awaits(20)
             try client.engine.send([.init(HTTP2.Field(name: "sum", value: "4"))], on: id, end: .ended)
             try await client.flush()
             #expect(try await client.answer(on: id).text == "-1 then 1")
@@ -147,6 +148,58 @@
             try client.engine.reset(id, .cancel)
             try await client.flush()
             #expect(await failures.value() == [.cancelled, .cancelled])
+            await client.close()
+        }
+
+        @Test
+        func `a reset closes a body that a task of its own still reads`() async throws {
+            let clock = Moved()
+            let failure = Async.Promise<HTTP.Server.Body.Error?>()
+            var responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { request in
+                    Task { failure.fulfill(await Self.failure(of: request.content)) }
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
+                    return .whole(plain("never"))
+                }
+            )
+            responder.clock = clock
+            responder.deadline = nil
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("POST", "/", end: .open)
+            await clock.awaits(20)
+            try client.engine.reset(id, .cancel)
+            try await client.flush()
+            #expect(await failure.value() == .closed)
+            await client.close()
+        }
+
+        @Test(arguments: [HTTP2.Error.Code.protocol, .flowControl])
+        func `a stream with more content than it stated, or a window past the largest, is reset and its function cancelled`(code: HTTP2.Error.Code) async throws {
+            let (arrived, cancelled) = (Async.Gate(), Async.Gate())
+            let responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { request in
+                    guard request.method == .post else { return .whole(plain("here")) }
+                    arrived.open()
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
+                    cancelled.open()
+                    return .whole(plain("never"))
+                }
+            )
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("POST", "/", [("content-length", "2")], end: .open)
+            await arrived.wait()
+            if code == .protocol {
+                try await client.send("four", on: id)
+            } else {
+                let increment = try #require(HTTP2.Frame.Window.Increment(rawValue: 0x7FFF_FFFF))
+                try await client.write(.window(.init(stream: id, increment: increment)))
+            }
+            #expect(try await client.answer(on: id).reset == code)
+            await cancelled.wait()
+            let next = try await client.ask("/")
+            #expect(try await client.answer(on: next).text == "here")
             await client.close()
         }
 

@@ -44,8 +44,14 @@
             var isOver: Bool { isWhole || reset != nil }
         }
 
-        init(by responder: HTTP.Server.Responder, below: some Sendable = (), settings: HTTP2.Settings = .init(), capacity: Cardinal = 65_536) throws {
-            self.served = Served(capacity: capacity) { await responder.converse(multiplexing: $0, below: below) }
+        init(
+            by responder: HTTP.Server.Responder,
+            below: some Sendable = (),
+            settings: HTTP2.Settings = .init(),
+            capacity: Cardinal = 65_536,
+            counting closes: Closes = Closes()
+        ) throws {
+            self.served = Served(capacity: capacity) { await responder.converse(multiplexing: closes.counting($0), below: below) }
             self.engine = try HTTP2.Connection(role: .client, settings: settings)
         }
 

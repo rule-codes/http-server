@@ -59,7 +59,7 @@
             await served.client.close()
             await served.task.value
             var client = try Multiplexed(by: responder)
-            let fields = [("cookie", "a=1"), ("cookie", "b=2"), ("content-length", "4"), ("content-type", "text/plain")]
+            let fields = [("host", "localhost"), ("cookie", "a=1"), ("cookie", "b=2"), ("content-length", "4"), ("content-type", "text/plain")]
             let id = try await client.ask("POST", "/a?b=c", fields, end: .open)
             try await client.send("body", on: id, end: .ended)
             let two = try await client.answer(on: id)
@@ -170,6 +170,62 @@
             try await client.flush()
             #expect(try await client.answer(on: first).text == "40000")
             #expect(try await client.answer(on: second).text == "40000")
+            await client.close()
+        }
+
+        @Test
+        func `a window opens again once half of it is read, and never further than it was`() async throws {
+            var responder = HTTP.Server.Responder(limit: { _ in 1_000_000 }, log: { _ in }, answer: { request in plain("\(request.content?.count ?? 0)") })
+            responder.multiplexing.widening = HTTP2.Frame.Window.Increment(rawValue: 1)
+            responder.multiplexing.settings.initialWindowSize = 65_536
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("POST", "/", end: .open)
+            let half = String(repeating: "a", count: 32_768)
+            try await client.read { $0.engine.sendingWindow(of: .connection)?.available == 65_536 && $0.engine.sendingWindow(of: id)?.available == 65_536 }
+            for end in [HTTP2.Stream.End.open, .open, .ended] {
+                try await client.send(half, on: id, end: end)
+                try await client.read { ($0.engine.sendingWindow(of: .connection)?.available ?? 0) >= 65_536 }
+                let window = client.engine.sendingWindow(of: .connection)
+                #expect(window?.available == 65_536)
+            }
+            #expect(try await client.answer(on: id).text == "98304")
+            await client.close()
+        }
+
+        @Test(arguments: [true, false])
+        func `content that was refused, or that nobody read before its reset, opens the window of the connection again`(isRefused: Bool) async throws {
+            var responder = HTTP.Server.Responder(
+                log: { _ in },
+                arriving: { _ in
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
+                    return .whole(plain("never"))
+                }
+            )
+            responder.multiplexing.widening = nil
+            var client = try Multiplexed(by: responder)
+            for _ in 0..<5 {
+                let id = try await client.ask("POST", "/", isRefused ? [("content-length", "1")] : [], end: .open)
+                try await client.send(String(repeating: "a", count: 16_000), on: id)
+                if !isRefused { try client.engine.reset(id, .cancel) }
+                try await client.settled()
+            }
+            let window = client.engine.sendingWindow(of: .connection)
+            #expect((window?.available ?? 0) >= 32_768)
+            await client.close()
+        }
+
+        @Test
+        func `the padding of a body counts for its windows and opens them again`() async throws {
+            var responder = HTTP.Server.Responder(log: { _ in }, answer: { request in plain("\(request.content?.count ?? 0)") })
+            responder.multiplexing.widening = nil
+            var client = try Multiplexed(by: responder)
+            let id = try await client.ask("POST", "/", end: .open)
+            for _ in 0..<2 {
+                for _ in 0..<150 { try await client.write(.data(.init(stream: id, bytes: [Self.letter], padding: .init(rawValue: 255)))) }
+                try await client.settled()
+            }
+            try await client.send("", on: id, end: .ended)
+            #expect(try await client.answer(on: id).text == "300")
             await client.close()
         }
 
@@ -404,9 +460,12 @@
 
         @Test
         func `a tunnel is refused with the code that asks for HTTP1`() async throws {
-            var client = try Multiplexed(by: HTTP.Server.Responder(log: { _ in }, switching: switching))
+            let events = Events()
+            var client = try Multiplexed(by: HTTP.Server.Responder(log: events.log, switching: switching))
             let id = try await client.ask([(":method", "CONNECT"), (":authority", "example.com:443")], end: .open)
             #expect(try await client.answer(on: id).reset == .http11Required)
+            #expect(events.all.count == 1)
+            #expect(events.all.contains { if case .refused("CONNECT", _) = $0 { true } else { false } })
             await client.close()
         }
 
