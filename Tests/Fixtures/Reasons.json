@@ -147,13 +147,6 @@
     "writer": 11115
   },
   {
-    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.piece.swift write call",
-    "digest": "659554f9d73bddb5-1acbdd6fd7d89d2d",
-    "claim": "safe",
-    "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
-  },
-  {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.piece.swift end call",
     "digest": "ea48df9d990c7cff-b8355691840b2bf9",
     "claim": "safe",
