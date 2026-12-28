@@ -89,7 +89,7 @@
         @Test
         func `a reset cancels the task of its stream and no other`() async throws {
             let (arrived, cancelled, release) = (Async.Gate(), Async.Gate(), Async.Gate())
-            let responder = HTTP.Server.Responder(
+            var responder = HTTP.Server.Responder(
                 log: { _ in },
                 answer: { request in
                     guard request.target.reference == "/reset" else {
@@ -102,6 +102,7 @@
                     return plain("never")
                 }
             )
+            responder.deadline = nil
             var client = try Multiplexed(by: responder)
             let other = try await client.ask("/other")
             let reset = try await client.ask("/reset")
@@ -201,6 +202,7 @@
                     return .whole(plain("never"))
                 }
             )
+            responder.deadline = nil
             responder.multiplexing.widening = nil
             var client = try Multiplexed(by: responder)
             for _ in 0..<5 {
@@ -443,6 +445,41 @@
             #expect(seen8?.heads == [[":status": "100"]])
             try await client.send("four", on: id, end: .ended)
             #expect(try await client.answer(on: id).text == "4")
+            await client.close()
+        }
+
+        @Test
+        func `a 100 that still waits behind another answer goes out before the answer of its own stream`() async throws {
+            let clock = Moved()
+            let large = String(repeating: "a", count: 60_000)
+            var responder = HTTP.Server.Responder(log: { _ in }, answer: { request in plain(request.method == .get ? large : "\(request.content?.count ?? 0)") })
+            responder.clock = clock
+            responder.deadline = nil
+            responder.limits.write = .seconds(50)
+            var client = try Multiplexed(by: responder, capacity: 1_024)
+            let first = try await client.ask("/")
+            try await client.read { !($0.streams[first]?.body.isEmpty ?? true) }
+            let id = try await client.ask("POST", "/", [("expect", "100-continue")], end: .open)
+            await clock.awaits(20)
+            await clock.advance(1)
+            try await client.send("four", on: id, end: .ended)
+            await clock.awaits(51)
+            let answer = try await client.answer(on: id)
+            #expect(answer.heads.map { $0[":status"] } == ["100", "200"])
+            #expect(answer.text == "4")
+            #expect(try await client.answer(on: first).text == large)
+            await client.close()
+        }
+
+        @Test
+        func `an answer that fits one write takes one write`() async throws {
+            let closes = Closes()
+            var client = try Multiplexed(by: HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("here") }), counting: closes)
+            try await client.settled()
+            let before = closes.writes
+            let id = try await client.ask("/")
+            #expect(try await client.answer(on: id).text == "here")
+            #expect(closes.writes == before + 1)
             await client.close()
         }
 

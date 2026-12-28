@@ -177,7 +177,7 @@
         @Test(arguments: [HTTP2.Error.Code.protocol, .flowControl])
         func `a stream with more content than it stated, or a window past the largest, is reset and its function cancelled`(code: HTTP2.Error.Code) async throws {
             let (arrived, cancelled) = (Async.Gate(), Async.Gate())
-            let responder = HTTP.Server.Responder(
+            var responder = HTTP.Server.Responder(
                 log: { _ in },
                 arriving: { request in
                     guard request.method == .post else { return .whole(plain("here")) }
@@ -187,6 +187,7 @@
                     return .whole(plain("never"))
                 }
             )
+            responder.deadline = nil
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("POST", "/", [("content-length", "2")], end: .open)
             await arrived.wait()

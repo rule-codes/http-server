@@ -33,6 +33,29 @@
         }
 
         @Test
+        func `connections that wait for their functions hold no thread, so another connection is answered`() async throws {
+            let release = Async.Gate()
+            let arrivals = (0..<256).map { _ in Async.Gate() }
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for arrived in arrivals {
+                    group.addTask {
+                        var client = try Multiplexed(by: Self.waiting(arrived, until: release))
+                        let id = try await client.ask("/")
+                        #expect(try await client.answer(on: id).text == "whole answer")
+                        await client.close()
+                    }
+                }
+                for arrived in arrivals { await arrived.wait() }
+                var client = try Multiplexed(by: Self.limited { _ in })
+                let id = try await client.ask("/")
+                #expect(try await client.answer(on: id).text == "here")
+                await client.close()
+                release.open()
+                try await group.waitForAll()
+            }
+        }
+
+        @Test
         func `a stop sends GOAWAY, lets the running stream finish, takes no new one and ends`() async throws {
             let (arrived, release) = (Async.Gate(), Async.Gate())
             var client = try Multiplexed(by: Self.waiting(arrived, until: release))

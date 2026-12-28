@@ -24,6 +24,8 @@
 
         var hasEnded = false
 
+        var input: [Byte] = []
+
         var isGreedy = true
     }
 
@@ -96,7 +98,6 @@
         }
 
         mutating func read(until isDone: (borrowing Multiplexed) -> Bool) async throws {
-            var input: [Byte] = []
             while !isDone(self), !hasEnded {
                 let next = try await Stream.Laws.read(once: &served.client.reader, maximum: 65_536)
                 hasEnded = next.ended

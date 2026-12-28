@@ -194,5 +194,12 @@
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. deadline(in:) adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
     "writer": 11115
+  },
+  {
+    "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.Signals.swift HTTP.Server.Responder.Multiplex.Signals.append comparison",
+    "digest": "0b708e4b9ae49222",
+    "claim": "unnoticeable",
+    "reason": "With the comparison turned round, `first` stays nil and every signal goes to `rest`. send() sends `first` and then `rest` in order, so the same signals go out in the same order. Only the array that the first signal needs then costs an allocation.",
+    "writer": 10827
   }
 ]

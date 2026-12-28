@@ -5,12 +5,14 @@
     import Synchronization
 
     final class Closes: Sendable {
-        // SAFETY: a Mutex, not an actor: a reader or a writer counts its close in one step, none across an await.
-        private let counts = Mutex((readers: 0, writers: 0))
+        // SAFETY: a Mutex, not an actor: a reader or a writer counts its close, and a writer each write, in one step, none across an await.
+        private let counts = Mutex((readers: 0, writers: 0, writes: 0))
 
         var readers: Int { counts.withLock { $0.readers } }
 
         var writers: Int { counts.withLock { $0.writers } }
+
+        var writes: Int { counts.withLock { $0.writes } }
 
         func counting(_ connection: consuming Stream.Memory.Duplex) -> Stream.Duplex<Reader, Writer> {
             Stream.Duplex(reader: Reader(below: connection.reader, closes: self), writer: Writer(below: connection.writer, closes: self))
@@ -39,6 +41,7 @@
             let closes: Closes
 
             mutating func write(_ bytes: Span<Byte>) async throws(Stream.Memory.Failure) {
+                closes.counts.withLock { $0.writes += 1 }
                 try await below.write(bytes)
             }
 
