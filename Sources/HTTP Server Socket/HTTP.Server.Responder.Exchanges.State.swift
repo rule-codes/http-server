@@ -14,7 +14,7 @@
             var streaming = true
             var expired = false
             var timers: [Task<Void, Never>] = []
-            var freed: AsyncStream<Void>.Continuation?
+            var freed: AsyncStream<Never>.Continuation?
         }
     }
 
