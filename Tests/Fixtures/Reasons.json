@@ -29,10 +29,10 @@
   },
   {
     "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift spent index",
-    "digest": "4cfcf55ac836e207-f48a3711ae4de09c",
+    "digest": "4cfcf55ac836e207-e820fc788346c55d",
     "claim": "safe",
     "reason": "Every caller hands over an instant it has read from the same clock just before: `let start = clock.now` in Arrival.awaited, Multiplex.wait and Responder.elapsed. The distance is the time a connection has lasted.",
-    "writer": 9931
+    "writer": 10828
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.State.section.swift receive index",
@@ -64,10 +64,10 @@
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.head.swift stream unseen",
-    "digest": "fa594c08b9469106-bdcc35d59c52ed8c",
+    "digest": "7a8b1d0daa8c6450-1e98b45ceceae5a7",
     "claim": "safe",
     "reason": "`written` is a stream that AsyncStream.pair() has made in this function, and makeAsyncIterator() takes no value. This task alone reads it, so no second task waits on the iterator at the same time.",
-    "writer": 9931
+    "writer": 10828
   },
   {
     "place": "Sources/HTTP Server/HTTP.Server.Delivery.swift HTTP.Server.Delivery.gzipped call",

@@ -114,18 +114,20 @@
         @Test
         func `a chunk that is not taken within the time of a write cuts the answer`() async throws {
             let clock = Moved()
-            let events = Events()
+            let (events, closes) = (Events(), Closes())
             var responder = Self.streaming(events) {
                 Streamed(status: .ok, content: Self.chunks([String(repeating: "a", count: 4_096)]))
             }
             responder.limits.write = .seconds(5)
             responder.clock = clock
-            var served = Served(by: responder, capacity: 1_024)
+            var served = Served(by: responder, capacity: 1_024, counting: closes)
             try await served.send(Self.get)
             await clock.awaits(5, times: 2)
             await clock.advance(5)
             await served.task.value
             await #expect(throws: Stream.Memory.Failure.cut) { try await served.read(until: "never sent") }
+            #expect(closes.readers == 1)
+            #expect(closes.writers == 1)
             #expect(events.all.last == .cut(method: "GET", path: "/", after: .seconds(5)))
         }
 

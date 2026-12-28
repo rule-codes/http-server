@@ -580,13 +580,13 @@
         func `a client that is told to continue and no longer reads breaks its body, and the connection ends`() async throws {
             let (arrived, release) = (Async.Gate(), Async.Gate())
             let events = Events()
-            let told = Async.Promise<Piece>()
+            let told = Async.Promise<[Piece]>()
             var responder = HTTP.Server.Responder(
                 log: events.log,
                 arriving: { request in
                     arrived.open()
                     await release.wait()
-                    told.fulfill(await Self.reading(request.content))
+                    told.fulfill([await Self.reading(request.content), await Self.reading(request.content)])
                     return .whole(plain("late."))
                 }
             )
@@ -596,7 +596,7 @@
             await arrived.wait()
             await served.client.reader.close()
             release.open()
-            #expect(await told.value() == .failure(.broken))
+            #expect(await told.value() == [.failure(.broken), .failure(.broken)])
             await served.task.value
             #expect(events.all.isEmpty)
         }
@@ -616,6 +616,20 @@
             await clock.awaits(30)
             await clock.advance(15)
             try await served.send(String(repeating: "a", count: 25_000) + "GET /b HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            #expect(try await served.read(until: "at /b.").hasPrefix("HTTP/1.1 200"))
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test
+        func `a rest of exactly the small bound after an answer leaves the connection open`() async throws {
+            var responder = HTTP.Server.Responder(log: { _ in }, arriving: { request in .whole(plain("at \(request.target.reference ?? "").")) })
+            responder.clock = Moved()
+            var served = Served(by: responder)
+            try await served.send("POST /a HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n")
+            #expect(try await served.read(until: "at /a.").hasPrefix("HTTP/1.1 200"))
+            let rest = String(repeating: "a", count: 65_536)
+            try await served.send("10000\r\n" + rest + "\r\n0\r\n\r\nGET /b HTTP/1.1\r\nHost: localhost\r\n\r\n")
             #expect(try await served.read(until: "at /b.").hasPrefix("HTTP/1.1 200"))
             await served.client.close()
             await served.task.value
