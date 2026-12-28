@@ -30,18 +30,16 @@
             on id: IETF.RFC.`9113`.Stream.ID
         ) -> AsyncStream<Void>? {
             guard exchanges[id] != nil else { return nil }
-            exchanges[id]?.expects = false
             queue(pieces, on: id)
             return waiting(on: id)
         }
 
         mutating func invite(on id: IETF.RFC.`9113`.Stream.ID) {
-            exchanges[id]?.expects = false
             queue([.fields(Self.proceed, .open)], on: id)
         }
 
         private mutating func queue(_ pieces: [HTTP.Server.Responder.Multiplex.Piece], on id: IETF.RFC.`9113`.Stream.ID) {
-            exchanges[id]?.pieces += pieces
+            exchanges[id]?.queue(pieces)
             if !turns.contains(id) { turns.append(id) }
             wake()
         }
@@ -53,8 +51,7 @@
 
         private mutating func waiting(on id: IETF.RFC.`9113`.Stream.ID) -> AsyncStream<Void> {
             let (taken, sender) = AsyncStream<Void>.pair()
-            exchanges[id]?.sender = sender
-            exchanges[id]?.sent = 0
+            exchanges[id]?.wait(with: sender)
             settle(on: id)
             return taken
         }
