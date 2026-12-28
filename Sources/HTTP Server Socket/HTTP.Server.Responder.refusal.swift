@@ -28,7 +28,8 @@
         ) async where Reader.End == Void, Writer.End == Void {
             var writer = writer
             let bytes = Self.bytes(of: Self.empty(status), answering: .get, closing: true, keeping: false)
-            let isWhole = if let bytes { await isWritten(bytes, to: &writer) } else { false }
+            var isWhole = false
+            if let bytes { isWhole = await isWritten(bytes, to: &writer) }
             await end(writer, isWhole: isWhole)
             await linger(messages.surrender())
         }
