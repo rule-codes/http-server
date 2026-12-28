@@ -26,5 +26,27 @@
             }
             await exchanges.ended()
         }
+
+        @Test(arguments: [true, false])
+        func `an answer that begins to stream once streams have been ended is cancelled`(isExpired: Bool) async {
+            let exchanges = HTTP.Server.Responder.Exchanges(on: Moved())
+            if isExpired { exchanges.expire() } else { exchanges.stop(within: nil) }
+            exchanges.start { id in
+                exchanges.streaming(id)
+                #expect(Task.isCancelled)
+            }
+            await exchanges.ended()
+        }
+
+        @Test
+        func `a request to stop lets an answer that begins to stream go on`() async {
+            let exchanges = HTTP.Server.Responder.Exchanges(on: Moved())
+            exchanges.drain(within: nil)
+            exchanges.start { id in
+                exchanges.streaming(id)
+                #expect(!Task.isCancelled)
+            }
+            await exchanges.ended()
+        }
     }
 #endif

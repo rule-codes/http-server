@@ -199,5 +199,24 @@
             for await _ in given { count += 1 }
             #expect(count < 64)
         }
+
+        @Test
+        func `an answer that may have no content states no length`() async throws {
+            let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", until: "\u{0}") {
+                IETF.RFC.`9110`.Message.Response(status: .init(204), headers: [Self.field("Content-Length", "3")], content: Self.source(["one"]))
+            }
+            #expect(answer.hasPrefix("HTTP/1.1 204 "))
+            #expect(!answer.lowercased().contains("content-length"))
+            #expect(answer.hasSuffix("\r\n\r\n"))
+        }
+
+        @Test
+        func `a streamed answer that asks to be buffered says once that it is not`() async throws {
+            let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", until: "\u{0}") {
+                IETF.RFC.`9110`.Message.Response(status: .ok, headers: [Self.field("X-Accel-Buffering", "yes")], content: Self.source(["one"]))
+            }
+            let stated = answer.lowercased().split(separator: "\r\n").filter { $0.hasPrefix("x-accel-buffering") }
+            #expect(stated == ["x-accel-buffering: no"])
+        }
     }
 #endif

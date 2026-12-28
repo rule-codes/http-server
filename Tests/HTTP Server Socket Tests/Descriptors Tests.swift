@@ -95,5 +95,37 @@
                 HTTP.Server.Responder.stderr(.stopped)
             }
         }
+
+        static let openedByTheProcessItself = 3
+
+        static func lowest() -> Int32 {
+            let descriptor = dup(0)
+            closing(descriptor)
+            return descriptor
+        }
+
+        static func isGivenBack(running: Bool) async throws -> Bool {
+            let free = lowest()
+            let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("never") }))
+            if running {
+                let running = Task { await listener.run() }
+                running.cancel()
+                await running.value
+            } else {
+                await listener.close()
+            }
+            return lowest() == free
+        }
+
+        @Test
+        func `a listener has given its descriptor back when its close or its run returns`() async {
+            await #expect(processExitsWith: .success) {
+                try await Self.exhaustible()
+                for running in [true, false] { _ = try await Self.isGivenBack(running: running) }
+                var late = 0
+                for turn in 0..<200 where !(try await Self.isGivenBack(running: turn.isMultiple(of: 2))) { late += 1 }
+                #expect(late <= Self.openedByTheProcessItself)
+            }
+        }
     }
 #endif

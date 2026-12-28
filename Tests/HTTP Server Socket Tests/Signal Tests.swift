@@ -13,7 +13,7 @@
 
     @Suite struct `Signal Tests` {
         @Test(arguments: [ISO.`9945`.Kernel.Signal.Number.terminate, .interrupt])
-        func `a server that gets SIGTERM or SIGINT answers the open exchange and exits with 0`(
+        func `a server that gets SIGTERM or SIGINT, once or twice, answers the open exchange and exits with 0`(
             _ signal: ISO.`9945`.Kernel.Signal.Number
         ) async throws {
             let configuration = Process.Spawn.Configuration(executable: try #require(Self.helper(named: "_Serve Test Process")), stdout: .pipe)
@@ -26,13 +26,15 @@
                 socket.send("GET /open HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 try await Self.read(&output, into: &said, until: "open\n")
                 try child.control.signal(signal)
+                try await Self.read(&output, into: &said, until: "told\n")
+                try child.control.signal(signal)
                 let answer = await socket.read(until: "whole answer")
                 #expect(answer.hasPrefix("HTTP/1.1 200"))
                 #expect(answer.hasSuffix("whole answer"))
                 #expect(await socket.ended(within: .seconds(5)))
                 socket.close()
                 try await Self.read(&output, into: &said, until: "stopped\n")
-                #expect(said == "port \(port)\nopen\nstopped\n")
+                #expect(said == "port \(port)\nopen\ntold\nstopped\n")
                 try await child.exited()
                 await output.close()
             }

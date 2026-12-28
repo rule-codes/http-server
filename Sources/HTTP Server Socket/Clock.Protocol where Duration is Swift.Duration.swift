@@ -6,13 +6,10 @@
             start.duration(to: now)
         }
 
-        func pause(for limit: Duration) async -> Bool {
+        func pause(for limit: Duration) async {
             do {
                 try await sleep(for: limit)
-            } catch {
-                return false
-            }
-            return true
+            } catch {}
         }
     }
 #endif

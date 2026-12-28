@@ -70,7 +70,7 @@
                 do throws(Socket.Failure) {
                     accepted = try await listener.accept()
                 } catch {
-                    _ = await responder.clock.pause(for: .milliseconds(10))
+                    await responder.clock.pause(for: .milliseconds(10))
                     continue
                 }
                 let below = HTTP.Server.Responder.Below(accepted.connection, peer: accepted.peer)

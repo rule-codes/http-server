@@ -33,6 +33,7 @@
             say("open")
             do {
                 _ = try await signal.value
+                say("told")
                 try await ContinuousClock().sleep(for: .milliseconds(200))
             } catch {
                 return IETF.RFC.`9110`.Message.Response(status: .internalServerError)

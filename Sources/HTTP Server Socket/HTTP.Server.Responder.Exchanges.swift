@@ -78,7 +78,8 @@
                 guard let grace else { return idle }
                 state.timers.append(
                     Task {
-                        if await self.clock.pause(for: grace) { self.expire() }
+                        await self.clock.pause(for: grace)
+                        self.expire()
                     }
                 )
                 return idle

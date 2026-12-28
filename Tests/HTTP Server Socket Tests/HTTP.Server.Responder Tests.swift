@@ -283,14 +283,44 @@
         }
 
         @Test(arguments: [true, false])
-        func `a client that ends or breaks off after a refusal ends the conversation`(isWhole: Bool) async throws {
+        func `what a client sends after a refusal is taken until it ends or breaks off`(isWhole: Bool) async throws {
             var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("never") })
             responder.clock = Moved()
             var served = Served(by: responder)
             try await served.send("GET / HTTP/1.1\r\n Host: localhost\r\n\r\n")
             #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 400"))
+            #expect(try await served.ended())
+            try await served.send(String(repeating: "a", count: 200_000))
             if isWhole { try await served.client.writer.finish() } else { await served.client.writer.close() }
             await served.task.value
+        }
+
+        @Test
+        func `a refusal its client does not take is cut, not ended cleanly`() async throws {
+            let clock = Moved()
+            var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("never") })
+            responder.clock = clock
+            var served = Served(by: responder, capacity: 8)
+            try await served.send("\u{0}\r\n\r\n")
+            await clock.awaits(60, times: 3)
+            await clock.advance(60)
+            await clock.awaits(61)
+            await #expect(throws: Stream.Memory.Failure.cut) {
+                while !(try await served.ended()) {}
+            }
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test(arguments: [true, false])
+        func `a switched conversation over any pair is logged as cut only when it fails`(isWhole: Bool) async throws {
+            let events = Events()
+            var served = Served(by: Self.parroting(events))
+            try await served.send(upgrade)
+            _ = try await served.read(until: "\r\n\r\n")
+            if isWhole { try await served.client.writer.finish() } else { await served.client.writer.close() }
+            await served.task.value
+            #expect(events.all.contains { if case .cut("GET", "/echo", _) = $0 { true } else { false } } == !isWhole)
         }
 
         @Test
