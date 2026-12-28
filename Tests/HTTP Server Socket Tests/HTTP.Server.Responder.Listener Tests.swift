@@ -213,5 +213,25 @@
             #expect(await client.read(until: "whole answer").hasPrefix("HTTP/1.1 200"))
             #expect(!events.all.contains { if case .cut = $0 { true } else { false } })
         }
+
+        @Test
+        func `a server that is full ends when it is stopped, once its answer is whole`() async throws {
+            let clock = Moved()
+            let events = Events()
+            let (arrived, release) = (Async.Gate(), Async.Gate())
+            var responder = Self.held(arrived, until: release, on: clock, events)
+            responder.limits.connections = 1
+            let listener = try await Self.bound(responder)
+            let running = Task { await listener.run(within: nil) }
+            let client = try #require(Client(port: Int(listener.port.value)))
+            defer { client.close() }
+            client.send(Self.request)
+            await arrived.wait()
+            running.cancel()
+            release.open()
+            #expect(await client.read(until: "never sent").hasSuffix("whole answer"))
+            await running.value
+            #expect(events.all.last == .stopped)
+        }
     }
 #endif

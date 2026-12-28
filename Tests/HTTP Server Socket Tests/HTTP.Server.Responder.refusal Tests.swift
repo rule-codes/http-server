@@ -3,9 +3,10 @@
     import Byte
     import HTTP
     import HTTP_Server
-    import HTTP_Server_Socket
+    @testable import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import Stream_Test_Support
     import Testing
 
     private let chunkedHead = "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n"
@@ -256,6 +257,14 @@
             let answer = await socket.read(until: "data")
             #expect(answer.lowercased().contains("connection: close"))
             #expect(await socket.ended(within: .seconds(5)))
+        }
+
+        @Test
+        func `a fault of the server gets 500, and a connection that broke gets nothing`() {
+            typealias Messages = HTTP.Server.Responder.Messages<Stream.Memory.Reader>
+            #expect(HTTP.Server.Responder.refusal(of: Messages.Failure.overrun) == .internalServerError)
+            #expect(HTTP.Server.Responder.refusal(of: Messages.Failure.limit) == .badRequest)
+            #expect(HTTP.Server.Responder.refusal(of: Messages.Failure.below(.cut)) == nil)
         }
     }
 #endif

@@ -251,12 +251,12 @@
             #expect(await client.read(until: "took it").hasPrefix("HTTP/1.1 200"))
         }
 
-        @Test
-        func `a server without a lowest speed takes a slow body whole`() async throws {
+        @Test(arguments: [nil, HTTP.Server.Responder.Limits.Rate(bytes: .zero)])
+        func `a server without a lowest speed, or with one of zero bytes a second, takes a slow body whole`(rate: HTTP.Server.Responder.Limits.Rate?) async throws {
             let clock = Moved()
             let events = Events()
             var responder = Self.echoing(on: clock, events)
-            responder.limits.rate = nil
+            responder.limits.rate = rate
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
             let client = try #require(Client(port: port))

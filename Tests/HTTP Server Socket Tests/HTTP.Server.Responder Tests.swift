@@ -7,8 +7,10 @@
     import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import Ownership
     import Socket
     import Socket_Event
+    import Stream
     import Stream_Test_Support
     import Testing
 
@@ -278,6 +280,31 @@
         static func port(_ address: Socket.Address?) -> Int? {
             guard case .ipv4(let address) = address else { return nil }
             return Int(address.port.rawValue)
+        }
+
+        @Test(arguments: [true, false])
+        func `a client that ends or breaks off after a refusal ends the conversation`(isWhole: Bool) async throws {
+            var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("never") })
+            responder.clock = Moved()
+            var served = Served(by: responder)
+            try await served.send("GET / HTTP/1.1\r\n Host: localhost\r\n\r\n")
+            #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 400"))
+            if isWhole { try await served.client.writer.finish() } else { await served.client.writer.close() }
+            await served.task.value
+        }
+
+        @Test
+        func `a conversation whose end cannot be sent ends all the same`() async throws {
+            let ends = Stream.Memory.pair()
+            var client = ends.first
+            let responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("here") })
+            let server = Ownership.Latch(Stream.Duplex(reader: ends.second.reader, writer: Unended(below: ends.second.writer)))
+            let conversing = Task { if let server = server.take() { await responder.converse(over: server) } }
+            let request = [Byte](utf8: Self.last)
+            try await client.writer.write(request.span)
+            await conversing.value
+            let answer = try await Stream.Laws.read(once: &client.reader, maximum: 4_096)
+            #expect(String(decoding: answer.bytes.map(\.bitPattern), as: UTF8.self).hasSuffix("here"))
         }
     }
 #endif

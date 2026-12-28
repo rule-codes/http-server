@@ -74,10 +74,10 @@
             #expect(Self.isCut(events))
         }
 
-        @Test
-        func `a length that is no number is refused with 500`() async throws {
+        @Test(arguments: ["six", "", "-6", "99999999999999999999"])
+        func `a length that is no number, or is past every count, is refused with 500`(stated: String) async throws {
             let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", until: "\u{0}") {
-                IETF.RFC.`9110`.Message.Response(status: .ok, headers: [Self.field("Content-Length", "six")], content: Self.source(["one"]))
+                IETF.RFC.`9110`.Message.Response(status: .ok, headers: [Self.field("Content-Length", stated)], content: Self.source(["one"]))
             }
             #expect(answer.hasPrefix("HTTP/1.1 500 "))
         }

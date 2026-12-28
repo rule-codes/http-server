@@ -52,14 +52,14 @@
             } catch {
                 throw .failed("\(error)")
             }
-            let listener: Socket.Listener
             do throws(Socket.Failure) {
-                listener = try await Socket.Listener(on: address, io: io)
+                let listener = try await Socket.Listener(on: address, io: io)
+                var bound = address
+                if let own = try listener.address { bound = own }
+                return Listener(listener, at: bound, of: host, for: self)
             } catch {
                 throw .unbound(host: HTTP.Server.name(of: host), port: Int(port.value), reason: "\(error)")
             }
-            let bound = Self.address(of: listener) ?? address
-            return Listener(listener, at: bound, of: host, for: self)
         }
 
         public func serve(host: IETF.RFC.`3986`.URI.Host, port: IETF.RFC.`3986`.URI.Port, beside work: [@Sendable () async -> Void]) async throws(Error) {
@@ -84,10 +84,6 @@
             if let address = parsed.ipv4Address { return Socket.Address(.v4(address), port: IETF.RFC.`768`.Port(port.value)) }
             if let address = parsed.ipv6Address { return Socket.Address(.v6(address), port: IETF.RFC.`768`.Port(port.value)) }
             return nil
-        }
-
-        static func address(of listener: borrowing Socket.Listener) -> Socket.Address? {
-            do throws(Socket.Failure) { return try listener.address } catch { return nil }
         }
     }
 #endif

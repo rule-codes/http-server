@@ -66,18 +66,16 @@
 
         private func accept(from listener: consuming Socket.Listener, into exchanges: HTTP.Server.Responder.Exchanges) async {
             while !Task.isCancelled {
-                await exchanges.room(below: max(1, Int(clamping: responder.limits.connections)))
-                guard !Task.isCancelled else { break }
                 let accepted: Socket.Accepted
                 do throws(Socket.Failure) {
                     accepted = try await listener.accept()
                 } catch {
-                    guard !Task.isCancelled else { break }
-                    guard await responder.clock.pause(for: .milliseconds(10)) else { break }
+                    _ = await responder.clock.pause(for: .milliseconds(10))
                     continue
                 }
                 let below = HTTP.Server.Responder.Below(accepted.connection, peer: accepted.peer)
                 responder.start(accepted.connection, below, in: exchanges)
+                await exchanges.room(below: max(1, Int(clamping: responder.limits.connections)))
             }
             await listener.close()
         }

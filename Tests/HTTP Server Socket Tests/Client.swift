@@ -118,6 +118,12 @@
             return false
         }
 
+        func reset() {
+            var lingering = linger(l_onoff: 1, l_linger: 0)
+            _ = unsafe setsockopt(descriptor, SOL_SOCKET, SO_LINGER, &lingering, socklen_t(MemoryLayout<linger>.size))
+            closing(descriptor)
+        }
+
         func close() {
             _ = shutdown(descriptor, Int32(SHUT_RDWR))
             closing(descriptor)

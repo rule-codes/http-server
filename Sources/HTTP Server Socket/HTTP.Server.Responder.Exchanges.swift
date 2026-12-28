@@ -124,7 +124,8 @@
                 return true
             }
             guard isFull else { return }
-            for await _ in freed { return }
+            var room = freed.makeAsyncIterator()
+            _ = await room.next()
         }
 
         private func end(_ id: Int) {

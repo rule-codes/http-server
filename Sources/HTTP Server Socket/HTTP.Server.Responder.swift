@@ -195,8 +195,7 @@
         ) where Reader.End == Void, Writer.End == Void {
             let connection = Ownership.Latch(connection)
             exchanges.start { [self] id in
-                guard let connection = connection.take() else { return }
-                await converse(connection, below, id, exchanges)
+                if let connection = connection.take() { await converse(connection, below, id, exchanges) }
             }
         }
     }

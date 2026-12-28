@@ -1,0 +1,99 @@
+#if Socket && os(Linux)
+    import Async_Shutdown
+    import Glibc
+    import HTTP
+    import HTTP_Server
+    import HTTP_Server_Socket
+    import IETF_RFC_3986
+    import Testing
+
+    @Suite(.bug("https://github.com/rule-codes/toolchain-issues/issues/192")) struct `Descriptors Tests` {
+        static func allow(_ descriptors: rlim_t) {
+            var allowed = rlimit(rlim_cur: descriptors, rlim_max: descriptors)
+            precondition(unsafe setrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &allowed) == 0)
+        }
+
+        static func exhaustible() async throws {
+            try await Task.sleep(for: .milliseconds(1))
+            allow(256)
+        }
+
+        @Test
+        func `a process that may open nothing cannot serve, and the error says why`() async {
+            await #expect(processExitsWith: .success) {
+                Self.allow(0)
+                let responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("never") })
+                let host = try IETF.RFC.`3986`.URI.Host("127.0.0.1")
+                do throws(HTTP.Server.Responder.Error) {
+                    try await responder.serve(host: host, port: 0)
+                    Issue.record("a server listened without a descriptor")
+                } catch {
+                    guard case .failed(let reason) = error else {
+                        Issue.record("expected failed, got \(error)")
+                        return
+                    }
+                    #expect(!reason.isEmpty)
+                }
+                do throws(HTTP.Server.Responder.Error) {
+                    _ = try await responder.bind(host: host, port: 0)
+                    Issue.record("a server was bound without a descriptor")
+                } catch {
+                    guard case .failed(let reason) = error else {
+                        Issue.record("expected failed, got \(error)")
+                        return
+                    }
+                    #expect(!reason.isEmpty)
+                }
+            }
+        }
+
+        @Test
+        func `a listener that has no descriptor for a client tries again after ten milliseconds`() async {
+            await #expect(processExitsWith: .success) {
+                let clock = Moved()
+                var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("here") })
+                responder.clock = clock
+                let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
+                let client = try #require(Client(port: Int(listener.port.value)))
+                client.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                var held: [Int32] = []
+                try await Self.exhaustible()
+                while case let next = dup(client.descriptor), next >= 0 { held.append(next) }
+                let running = Task { await listener.run() }
+                await clock.awaits(.milliseconds(10))
+                for descriptor in held { closing(descriptor) }
+                await clock.advance(by: .milliseconds(10))
+                #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
+                running.cancel()
+                await running.value
+            }
+        }
+
+        @Test
+        func `a listener that waits for a descriptor ends when it is cancelled`() async {
+            await #expect(processExitsWith: .success) {
+                let events = Events()
+                let clock = Moved()
+                var responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("never") })
+                responder.clock = clock
+                let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
+                let client = try #require(Client(port: Int(listener.port.value)))
+                try await Self.exhaustible()
+                while dup(client.descriptor) >= 0 {}
+                let running = Task { await listener.run() }
+                await clock.awaits(.milliseconds(10))
+                running.cancel()
+                await running.value
+                #expect(events.all.last == .stopped)
+            }
+        }
+
+        @Test
+        func `the standard log is silent where standard error is closed`() async {
+            await #expect(processExitsWith: .success) {
+                closing(2)
+                HTTP.Server.Responder.stderr(.stopped)
+            }
+        }
+    }
+#endif
