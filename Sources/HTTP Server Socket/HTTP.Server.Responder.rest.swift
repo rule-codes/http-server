@@ -12,15 +12,6 @@
 
         static let silence: Duration = .seconds(1)
 
-        static func event<Reader: Stream.Reader & ~Copyable>(
-            of messages: inout Messages<Reader>
-        ) async throws(Messages<Reader>.Failure) -> IETF.RFC.`9112`.Connection.Server.Decoder.Event? where Reader.End == Void {
-            while let next = try await messages.next() {
-                if case .request(let event) = next { return event }
-            }
-            return nil
-        }
-
         func linger<Reader: Stream.Reader & ~Copyable>(_ rest: consuming Stream.Prefixed<Reader>) async where Reader.End == Void {
             await linger(rest, on: clock)
         }
@@ -33,13 +24,12 @@
             let end = clock.deadline(in: deadline ?? Self.deadline)
             var isSending = true
             while isSending {
+                isSending = false
                 do {
                     isSending = try await clock.within(min(end, clock.deadline(in: Self.silence))) { () async throws(Never) in
                         await Self.isSending(&discarded)
                     }
-                } catch {
-                    isSending = false
-                }
+                } catch {}
             }
             await discarded.surrender().close()
         }

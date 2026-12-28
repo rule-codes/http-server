@@ -67,7 +67,7 @@
 
         func next() async throws(HTTP.Server.Body.Error) -> [Byte]? {
             guard var messages = try take() else { return nil }
-            let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+            let event: HTTP.Server.Responder.Decoder.Event?
             do throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) {
                 event = try await invite() ? awaited(&messages, on: clock) : nil
             } catch {
@@ -81,17 +81,17 @@
                 throw cancelled ? .cancelled : .broken
             }
             switch event {
-            case .body(let bytes):
+            case .request(.body(let bytes)):
                 let over = count(bytes.count)
                 await give(messages, .arriving)
                 if over { throw .tooLong(limit: limit) }
                 return bytes
 
-            case .end(let trailers):
+            case .request(.end(let trailers)):
                 await give(messages, .ended(trailers))
                 return nil
 
-            case .head, nil:
+            case .request(.head), .begun, .multiplexed, nil:
                 await give(messages, .broken(nil))
                 throw .broken
             }
@@ -107,14 +107,14 @@
         func discard(_ messages: inout HTTP.Server.Responder.Messages<Reader>, upTo bound: Int) async -> IETF.RFC.`9110`.Message.Trailers? {
             var room = bound
             while true {
-                let event: IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+                let event: HTTP.Server.Responder.Decoder.Event?
                 do throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) {
                     event = try await awaited(&messages, on: clock)
                 } catch {
                     return nil
                 }
-                if case .end(let trailers) = event { return trailers }
-                guard case .body(let bytes) = event, bytes.count <= room else { return nil }
+                if case .request(.end(let trailers)) = event { return trailers }
+                guard case .request(.body(let bytes)) = event, bytes.count <= room else { return nil }
                 room -= bytes.count
                 state.withLock { $0.count = Addition.saturating($0.count, bytes.count) }
             }
@@ -177,7 +177,7 @@
         private func awaited<Clocked: Clock.`Protocol`>(
             _ messages: inout HTTP.Server.Responder.Messages<Reader>,
             on clock: Clocked
-        ) async throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) -> IETF.RFC.`9112`.Connection.Server.Decoder.Event?
+        ) async throws(Clock.Interruption<HTTP.Server.Responder.Messages<Reader>.Failure>) -> HTTP.Server.Responder.Decoder.Event?
         where Clocked.Duration == Duration {
             let left = state.withLock { rate?.left(after: $0.count, waited: $0.waited) }
             let start = clock.now
@@ -186,7 +186,7 @@
                 state.withLock { $0.waited = HTTP.Server.Responder.sum($0.waited, spent) }
             }
             return try await clock.within(left.map { min(pause, $0) } ?? pause) { () async throws(HTTP.Server.Responder.Messages<Reader>.Failure) in
-                try await HTTP.Server.Responder.event(of: &messages)
+                try await messages.next()
             }
         }
 

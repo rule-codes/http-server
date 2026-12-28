@@ -18,10 +18,20 @@
             allow(256)
         }
 
+        static func soften(to descriptors: rlim_t) -> rlim_t {
+            var allowed = rlimit()
+            precondition(unsafe getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &allowed) == 0)
+            let former = allowed.rlim_cur
+            allowed.rlim_cur = descriptors
+            precondition(unsafe setrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &allowed) == 0)
+            return former
+        }
+
         @Test
         func `a process that may open nothing cannot serve, and the error says why`() async {
             await #expect(processExitsWith: .success) {
-                Self.allow(0)
+                let former = Self.soften(to: 0)
+                defer { _ = Self.soften(to: former) }
                 let responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("never") })
                 let host = try IETF.RFC.`3986`.URI.Host("127.0.0.1")
                 do throws(HTTP.Server.Responder.Error) {

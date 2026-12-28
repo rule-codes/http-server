@@ -43,7 +43,9 @@
         }
 
         private static func known(_ address: () throws(Socket.Failure) -> Socket.Address?) -> Socket.Address? {
-            do throws(Socket.Failure) { return try address() } catch { return nil }
+            var known: Socket.Address?
+            do throws(Socket.Failure) { known = try address() } catch {}
+            return known
         }
     }
 #endif
