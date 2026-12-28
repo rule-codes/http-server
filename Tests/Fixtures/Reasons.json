@@ -49,151 +49,158 @@
     "writer": 11115
   },
   {
+    "place": "Sources/HTTP Server Socket/AsyncStream where Element == Never.swift ended unseen",
+    "digest": "af1a8ce01d43c1cd-db6f4cc01786a049",
+    "claim": "safe",
+    "reason": "makeAsyncIterator() takes no value, and its documentation states no precondition. ended() alone reads the iterator, which it makes itself, and each caller waits in one task on a stream that AsyncStream.pair() has made for that wait.",
+    "writer": 10075
+  },
+  {
     "place": "Sources/HTTP Server Socket/AsyncStream.swift pair unseen",
-    "digest": "124a5879e17d45de-863df87cb0b7ee10",
+    "digest": "124a5879e17d45de-6a71b58332823395",
     "claim": "safe",
     "reason": "pair() hands makeStream no value: the buffering policy is its default, .unbounded, and its documentation states no precondition.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift spent index",
-    "digest": "4cfcf55ac836e207-863df87cb0b7ee10",
+    "digest": "4cfcf55ac836e207-6a71b58332823395",
     "claim": "safe",
     "reason": "Every caller hands over an instant it has read from the same clock just before: `let start = clock.now` in Arrival.awaited, Multiplex.wait and Responder.elapsed. The distance is the time a connection has lasted.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/Clock.Protocol where Duration is Swift.Duration.swift pause call",
-    "digest": "5424474364de002f-863df87cb0b7ee10",
+    "digest": "a14f67773260bc5a-6a71b58332823395",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. sleep(for:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more, so every duration can be slept.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Arrival.swift awaited call",
-    "digest": "bc771a396e5408c2-65613e4f97bc4c99",
+    "digest": "bc771a396e5408c2-77fa1cdfab5c255e",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.State.section.swift receive index",
-    "digest": "71f52322b0296264-f2065969b460b690",
+    "digest": "71f52322b0296264-2448f68d5ced4519",
     "claim": "safe",
     "reason": "`taken` starts at 0 and is written once, by `taken = max(0, min(Addition.saturating(taken, step.count), input.count))`, so it is from 0 to input.count, whatever count the step states.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.swift read call",
-    "digest": "2b6905f437b3c129-3fe9ff38ae91e250",
+    "digest": "2b6905f437b3c129-b96e9cbaf9c4205f",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. The closure gives deadline(on:), which is .never or clock.deadline(in:), so the instant is at most Int64.max / 2 seconds after now, which an instant of ContinuousClock holds.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.swift deadline call",
-    "digest": "8088730242880f0e-7863a89fbcb80e89",
+    "digest": "8088730242880f0e-c8e8b857a9353d66",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. deadline(in:) adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.swift wait call",
-    "digest": "be0e540686982c99-051f92e78cf655e5",
+    "digest": "be0e540686982c99-593d15d2263b1ad4",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.swift send call",
-    "digest": "a079e67cfe861315-d3650a96e25247ff",
+    "digest": "a079e67cfe861315-9fe4b7dcebfc7876",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.address.swift serve unseen",
-    "digest": "387c62b036d6d77f-97af613003e77b1a",
+    "digest": "8de005d6eb2f6cd9-cd6acefb2303476b",
     "claim": "safe",
     "reason": "withExtendedLifetime runs the closure, which is empty, and keeps `signals` alive until then. Its documentation states no precondition.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.address.swift serve unseen",
-    "digest": "38bbdf7e68a0a2e8-97af613003e77b1a",
+    "digest": "915daf4abd6eb47d-cd6acefb2303476b",
     "claim": "safe",
     "reason": "The group is the one withTaskGroup hands to this closure, and the task is added before the closure returns, in the task that owns the group. The documentation states no other precondition.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.head.swift stream unseen",
-    "digest": "7a8b1d0daa8c6450-1cc57adcc47575f6",
+    "digest": "7a8b1d0daa8c6450-12a67af908cb36e7",
     "claim": "safe",
     "reason": "`written` is a stream that AsyncStream.pair() has made in this function, and makeAsyncIterator() takes no value. This task alone reads it, so no second task waits on the iterator at the same time.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.held.swift bounded call",
-    "digest": "6c432b010107ad94-5827612ab4fe7a2b",
+    "digest": "6c432b010107ad94-4c76eba43ce24570",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes `deadline`, any Duration, through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.piece.swift write call",
-    "digest": "f2a736e0f98a7298-1acbdd6fd7d89d2d",
+    "digest": "f2a736e0f98a7298-715ff1b58608fe3e",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.piece.swift end call",
-    "digest": "ea48df9d990c7cff-b8355691840b2bf9",
+    "digest": "ea48df9d990c7cff-07862730446dfa7a",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. within(_:) takes its limit through deadline(in:), which adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.rest.swift linger call",
-    "digest": "2a7053ad1d23c1f0-44f66dad980de23b",
+    "digest": "2a7053ad1d23c1f0-43004e3451f0df00",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. deadline(in:) adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.rest.swift linger call",
-    "digest": "ce2712dc77de5077-44f66dad980de23b",
+    "digest": "ce2712dc77de5077-43004e3451f0df00",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. The instant is the earlier of two that deadline(in:) has given, each at most Int64.max / 2 seconds after now, so the clock holds it.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.rest.swift linger call",
-    "digest": "8f5b51d415bd9432-44f66dad980de23b",
+    "digest": "8f5b51d415bd9432-43004e3451f0df00",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. deadline(in:) adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.rest.swift arriving call",
-    "digest": "01bf53f09dcb278a-d36492d43c408cc3",
+    "digest": "01bf53f09dcb278a-5c57cbf483ba107e",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. deadline(in:) adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.rest.swift arriving call",
-    "digest": "bb6ef9aeb229cc76-d36492d43c408cc3",
+    "digest": "bb6ef9aeb229cc76-5c57cbf483ba107e",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. `end` is what deadline(in:) has given, at most Int64.max / 2 seconds after now, or .never, so the sleep under within has an instant the clock holds.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.rest.swift arriving call",
-    "digest": "d98b44beb6c9319b-d36492d43c408cc3",
+    "digest": "d98b44beb6c9319b-5c57cbf483ba107e",
     "claim": "safe",
     "reason": "The clock is the responder's `clock`, a package property that is ContinuousClock and that only tests set. deadline(in:) adds at most Int64.max / 2 seconds to now, and nothing below zero, and gives .never for more. An instant of ContinuousClock, an Int128 of attoseconds, holds that.",
-    "writer": 11115
+    "writer": 10075
   },
   {
     "place": "Sources/HTTP Server Socket/HTTP.Server.Responder.Multiplex.Signals.swift HTTP.Server.Responder.Multiplex.Signals.append comparison",
