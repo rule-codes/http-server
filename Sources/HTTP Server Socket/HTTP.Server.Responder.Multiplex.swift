@@ -55,10 +55,10 @@
         private func change<Value: Sendable>(_ body: (inout State) -> Value) -> Value {
             let (value, signals) = state.withLock { state in
                 let value = body(&state)
-                defer { state.signals = [] }
+                defer { state.signals = Signals() }
                 return (value, state.signals)
             }
-            for signal in signals { signal.send() }
+            signals.send()
             return value
         }
 
@@ -137,14 +137,16 @@
             -> Clock.Deadline<Clocked.Instant> where Clocked.Duration == Duration
         {
             while !Task.isCancelled {
-                let (idle, idler) = AsyncStream<Never>.pair()
-                let left = state.withLock { state -> Duration? in
-                    if state.stage == .running, let end = state.end { return HTTP.Server.Responder.difference(end, state.elapsed()) }
+                let waiting = state.withLock { state -> Waiting in
+                    if state.stage == .running, let end = state.end { return .within(HTTP.Server.Responder.difference(end, state.elapsed())) }
+                    let (idle, idler) = AsyncStream<Never>.pair()
                     state.idler = idler
-                    return nil
+                    return .wait(idle)
                 }
-                if let left { return clock.deadline(in: left) }
-                await idle.ended()
+                switch waiting {
+                case .within(let left): return clock.deadline(in: left)
+                case .wait(let idle): await idle.ended()
+                }
             }
             return .never
         }

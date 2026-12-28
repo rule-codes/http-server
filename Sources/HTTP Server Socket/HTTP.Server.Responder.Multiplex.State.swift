@@ -19,7 +19,7 @@
             var end: Duration?
             var writer: AsyncStream<Never>.Continuation?
             var idler: AsyncStream<Never>.Continuation?
-            var signals: [Signal] = []
+            var signals = Signals()
             let most: Int
             let silence: Duration
             let elapsed: @Sendable () -> Duration

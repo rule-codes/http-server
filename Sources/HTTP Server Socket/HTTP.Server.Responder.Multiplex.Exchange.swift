@@ -37,6 +37,16 @@
             waited = HTTP.Server.Responder.sum(waited, spent)
         }
 
+        mutating func wait(with sender: AsyncStream<Void>.Continuation) {
+            self.sender = sender
+            sent = 0
+        }
+
+        mutating func queue(_ more: [HTTP.Server.Responder.Multiplex.Piece]) {
+            expects = false
+            if pieces.isEmpty { pieces = more[...] } else { pieces += more }
+        }
+
         mutating func arrive(_ data: IETF.RFC.`9113`.Frame.Data) {
             count = Addition.saturating(count, data.bytes.count)
             if data.end == .ended { end([]) }
