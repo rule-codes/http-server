@@ -85,6 +85,7 @@ let package = Package(
         .target(
             name: "HTTP Server",
             dependencies: [
+                .product(name: "Async", package: "async"),
                 .product(name: "Async Semaphore", package: "async"),
                 .product(name: "IETF RFC 1952", package: "ietf-rfc-1952"),
                 .product(name: "Clock Concurrency", package: "clock"),
@@ -183,6 +184,7 @@ let package = Package(
         .testTarget(
             name: "HTTP Server Tests",
             dependencies: [
+                .product(name: "Async", package: "async"),
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "IETF RFC 1952", package: "ietf-rfc-1952"),
                 .target(name: "HTTP Server"),
@@ -269,6 +271,8 @@ let package = Package(
                 .product(name: "IETF RFC 9112", package: "ietf-rfc-9112", condition: .when(traits: ["Socket"])),
                 .product(name: "IETF RFC 7541", package: "ietf-rfc-7541", condition: .when(traits: ["Socket"])),
                 .product(name: "IETF RFC 9113", package: "ietf-rfc-9113", condition: .when(traits: ["Socket"])),
+                .product(name: "IO", package: "io", condition: .when(traits: ["Socket"])),
+                .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Socket"])),
                 .product(name: "Ownership", package: "ownership", condition: .when(traits: ["Socket"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Socket"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Socket"])),
