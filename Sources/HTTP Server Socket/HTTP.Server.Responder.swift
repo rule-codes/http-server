@@ -176,8 +176,8 @@
 
         func converse(_ start: (Exchanges) -> Void) async {
             let exchanges = Exchanges(on: clock)
-            start(exchanges)
             await Async.Shutdown.handling {
+                start(exchanges)
                 await withTaskCancellationHandler {
                     await exchanges.ended()
                 } onCancel: {
