@@ -7,14 +7,25 @@
     import IETF_RFC_3986
     import Testing
 
-    @Suite(.bug("https://github.com/rule-codes/toolchain-issues/issues/192")) struct `Descriptors Tests` {
+    @Suite(.bug("https://github.com/rule-codes/toolchain-issues/issues/143"), .bug("https://github.com/rule-codes/toolchain-issues/issues/192")) struct `Descriptors Tests` {
         static func allow(_ descriptors: rlim_t) {
             var allowed = rlimit(rlim_cur: descriptors, rlim_max: descriptors)
             precondition(unsafe setrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &allowed) == 0)
         }
 
+        static func startSanitizerSymbolizer() {
+            typealias Symbolize = @convention(c) (UnsafeRawPointer, UnsafeRawPointer, UnsafeMutableRawPointer, Int) -> Void
+            guard let found = unsafe dlsym(nil, "__sanitizer_symbolize_pc") else { return }
+            let symbolize = withUnsafeBytes(of: found) { unsafe $0.load(as: Symbolize.self) }
+            var name = [UInt8](repeating: 0, count: 256)
+            name.withUnsafeMutableBytes { name in
+                "%f".withCString { format in unsafe symbolize(found, format, name.baseAddress!, name.count) }
+            }
+        }
+
         static func exhaustible() async throws {
             try await Task.sleep(for: .milliseconds(1))
+            startSanitizerSymbolizer()
             allow(256)
         }
 
