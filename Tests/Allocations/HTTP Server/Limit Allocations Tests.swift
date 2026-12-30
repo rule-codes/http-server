@@ -1,6 +1,7 @@
 #if (os(macOS) || os(Linux)) && !DEBUG
     import Benchmark
     import Byte
+    import HTTP_Place
     import HTTP_Server
     import IETF_RFC_3986
     import IETF_RFC_9110
@@ -126,8 +127,8 @@
                 target: IETF.RFC.`9110`.Target(unchecked: "/a"),
                 headers: [IETF.RFC.`9110`.Field(name: .host, value: IETF.RFC.`9110`.Field.Value(unchecked: "www.a"))]
             )
-            Self.record("HTTP.Server.Place.init(_:domain:first:)", expected: 1) {
-                Benchmark.consume(HTTP.Server.Place(request, domain: .root))
+            Self.record("HTTP.Place.init(_:domain:first:)", expected: 1) {
+                Benchmark.consume(HTTP.Place(request, domain: .root))
             }
         }
     }

@@ -35,7 +35,7 @@ let package = Package(
         .package(
             url: "https://github.com/rule-codes/http",
             branch: "main",
-            traits: [.trait(name: "Exchange", condition: .when(traits: ["Socket"]))]
+            traits: ["Place", .trait(name: "Exchange", condition: .when(traits: ["Socket"]))]
         ),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["Terminal"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main", traits: ["Coder"]),
@@ -96,6 +96,7 @@ let package = Package(
                 .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "Either", package: "either"),
                 .product(name: "HTTP", package: "http"),
+                .product(name: "HTTP Place", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 4291", package: "ietf-rfc-4291"),
@@ -196,6 +197,7 @@ let package = Package(
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "HTTP", package: "http"),
+                .product(name: "HTTP Place", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),
