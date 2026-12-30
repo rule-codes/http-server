@@ -153,6 +153,14 @@
         }
 
         @Test
+        func `a source that fails throws that it was cut, once, and never ends as if complete`() async throws {
+            var iterator = HTTP.Server.Answer.Chunks(Self.source(["one"], failing: true)).makeAsyncIterator()
+            #expect(try await iterator.next() == [Byte](utf8: "one"))
+            await #expect(throws: HTTP.Server.Answer.Chunks.Error.cut) { try await iterator.next() }
+            #expect(try await iterator.next() == nil)
+        }
+
+        @Test
         func `an optional source is taken as it is`() async throws {
             let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", until: "\u{0}") {
                 let held: AsyncThrowingStream<[Byte], any Swift.Error>? = Self.source(["one"])

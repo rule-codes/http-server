@@ -26,6 +26,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/rule-codes/addition", branch: "main"),
         .package(url: "https://github.com/rule-codes/async", branch: "main", traits: ["Semaphore"]),
+        .package(url: "https://github.com/rule-codes/async-sequence", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
@@ -88,6 +89,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Async", package: "async"),
                 .product(name: "Async Semaphore", package: "async"),
+                .product(name: "Async Sequence", package: "async-sequence"),
                 .product(name: "IETF RFC 1952", package: "ietf-rfc-1952"),
                 .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),

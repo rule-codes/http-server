@@ -1,3 +1,4 @@
+public import Async_Sequence
 public import Byte
 public import HTTP
 public import IETF_RFC_9110
@@ -6,7 +7,7 @@ extension HTTP.Server.Answer {
     public struct Chunks: Sendable {
         public var fields: Fields
 
-        var start: @Sendable () -> () async throws(HTTP.Server.Answer.Chunks.Error) -> [Byte]?
+        var source: Async.Sequence.Witness<[Byte], HTTP.Server.Answer.Chunks.Error>
 
         let ending: @Sendable () -> IETF.RFC.`9110`.Message.Trailers?
 
@@ -17,16 +18,7 @@ extension HTTP.Server.Answer {
         ) where Source.Element == [Byte] {
             self.fields = fields
             self.ending = trailers
-            self.start = {
-                var iterator = source.makeAsyncIterator()
-                return { () async throws(HTTP.Server.Answer.Chunks.Error) -> [Byte]? in
-                    do {
-                        return try await iterator.next(isolation: #isolation)
-                    } catch {
-                        throw .cut
-                    }
-                }
-            }
+            self.source = Async.Sequence.Witness(source, transform: { _ in .cut })
         }
     }
 }
@@ -36,19 +28,17 @@ extension HTTP.Server.Answer.Chunks {
 }
 
 extension HTTP.Server.Answer.Chunks: AsyncSequence {
-    public typealias Element = [Byte]
-
-    public typealias Failure = HTTP.Server.Answer.Chunks.Error
-
-    public func makeAsyncIterator() -> Iterator { Iterator(read: start()) }
+    public func makeAsyncIterator() -> Async.Sequence.Witness<[Byte], HTTP.Server.Answer.Chunks.Error>.Iterator {
+        source.makeAsyncIterator()
+    }
 }
 
 extension HTTP.Server.Answer.Chunks {
     public func holding(_ place: HTTP.Server.Room.Place) -> Self {
         var held = self
-        held.start = { [start] in
+        held.source = Async.Sequence.Witness { [source] in
             _ = place
-            return start()
+            return source.makeAsyncIterator()
         }
         return held
     }
