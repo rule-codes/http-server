@@ -29,6 +29,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
+        .package(url: "https://github.com/rule-codes/either", branch: "main"),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
         .package(
             url: "https://github.com/rule-codes/http",
@@ -91,6 +92,7 @@ let package = Package(
                 .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "Cardinal", package: "cardinal"),
+                .product(name: "Either", package: "either"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 1035", package: "ietf-rfc-1035"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
@@ -265,6 +267,7 @@ let package = Package(
                 .product(name: "Async Shutdown", package: "async", condition: .when(traits: ["Socket"])),
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Socket"])),
                 .product(name: "Byte", package: "byte"),
+                .product(name: "Either", package: "either"),
                 .product(name: "HTTP", package: "http"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986"),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110"),

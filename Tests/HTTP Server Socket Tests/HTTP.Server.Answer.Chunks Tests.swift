@@ -1,6 +1,7 @@
 #if Socket && !os(Windows)
     import Async_Promise
     import Byte
+    import Either
     import HTTP
     import HTTP_Server
     import HTTP_Server_Socket
@@ -198,6 +199,41 @@
             var count = 0
             for await _ in given { count += 1 }
             #expect(count < 64)
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func `an answer that is a response or a stream goes out as what it is, a stream before it ends`() async throws {
+            typealias Response = IETF.RFC.`9110`.Message.Response
+            let events = Events()
+            let (ended, ending) = AsyncStream<Never>.makeStream()
+            let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
+            continuation.onTermination = { _ in ending.finish() }
+            let responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                log: events.log,
+                answer: { request in
+                    let answer: Either<Response<[Byte]>, Response<AsyncStream<[Byte]>>> =
+                        request.method == .get
+                        ? .right(Response(status: .ok, content: chunks))
+                        : .left(Response(status: .created, content: [Byte](utf8: "whole")))
+                    return HTTP.Server.Answer(answer)
+                }
+            )
+            let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
+            defer { server.cancel() }
+            let port = try await events.port()
+            let posting = try #require(Client(port: port))
+            posting.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
+            let whole = await posting.read(until: "whole").lowercased()
+            posting.close()
+            #expect(whole.hasPrefix("http/1.1 201") && whole.contains("content-length: 5"))
+            let reading = try #require(Client(port: port))
+            reading.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            continuation.yield([Byte](utf8: "one"))
+            let first = await reading.read(until: "one").lowercased()
+            #expect(first.contains("transfer-encoding: chunked"))
+            reading.close()
+            for await _ in ended {}
         }
 
         @Test
