@@ -8,7 +8,7 @@
     public import Time
 
     extension HTTP.Server {
-        public struct Build {
+        public struct Build: Sendable {
             public let commit: Git.Object.ID?
 
             public let started: Time.Instant
