@@ -102,6 +102,25 @@ struct `Site Tests` {
         #expect(assets.answer(asked(.post, "/icon.png")) == nil)
     }
 
+    @Test(arguments: [
+        ("/about/", "/about"), ("/packages/rule-codes//?a=b/", "/packages/rule-codes?a=b/"),
+        ("//other.host/", "/other.host"), ("/\\other.host/", "/other.host"), ("//", "/"),
+    ])
+    func `an address that ends in a slash moves permanently to the one without it, on the same host`(asked: String, moved: String) throws {
+        for method in [HTTP.Method.get, .head] {
+            let request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: method, target: .init(unchecked: asked), headers: [], content: nil)
+            let answer = try #require(Answer(unslashing: request))
+            #expect(answer.status == .permanentRedirect)
+            #expect(field(answer, "Location") == [moved])
+        }
+    }
+
+    @Test(arguments: [("/", HTTP.Method.get), ("/about", .get), ("/about?next=/", .get), ("/hooks/", .post)])
+    func `the root, an address without a last slash and a request that writes do not move`(asked: String, method: HTTP.Method) {
+        let request = IETF.RFC.`9110`.Message.Request<[Byte]>(method: method, target: .init(unchecked: asked), headers: [], content: nil)
+        #expect(Answer(unslashing: request) == nil)
+    }
+
     @Test
     func `the www name and each alias move permanently to the same target on the canonical host`() throws {
         let canonical = try #require(HTTP.Server.Canonical(origin: try IETF.RFC.`3986`.URI("https://rule.law/"), aliases: ["Rule-Law.nl"]))

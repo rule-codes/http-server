@@ -34,6 +34,14 @@
         }
 
         @Test
+        func `an address that loses its last slash builds its header list`() {
+            let request = IETF.RFC.`9110`.Message.Request<Int>(method: .get, target: IETF.RFC.`9110`.Target(unchecked: "/a/"), headers: [])
+            Self.record("IETF.RFC.`9110`.Message.Response.init(unslashing:)", expected: 1) {
+                Benchmark.consume(IETF.RFC.`9110`.Message.Response<[Byte]>(unslashing: request))
+            }
+        }
+
+        @Test
         func `a response that is not stored or not indexed builds one new header list`() {
             Self.record("IETF.RFC.`9110`.Message.Response.unstored()", expected: 1) {
                 Benchmark.consume(Self.page.unstored())

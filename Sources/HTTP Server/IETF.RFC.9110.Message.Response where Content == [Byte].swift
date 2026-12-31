@@ -120,6 +120,15 @@ extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
     public init(moved location: String) {
         self.init(status: .permanentRedirect, headers: [IETF.RFC.`9110`.Field(name: .location, value: IETF.RFC.`9110`.Field.Value(unchecked: location))], content: [])
     }
+
+    public init?<Asked>(unslashing request: IETF.RFC.`9110`.Message.Request<Asked>) {
+        guard request.method == .get || request.method == .head, let reference = request.target.reference else { return nil }
+        let mark = reference.firstIndex(of: "?") ?? reference.endIndex
+        var path = reference[..<mark]
+        guard path.hasPrefix("/"), path.count > 1, path.hasSuffix("/") else { return nil }
+        while path.last == "/" { path.removeLast() }
+        self.init(moved: "/" + path.drop { $0 == "/" || $0 == "\\" } + reference[mark...])
+    }
 }
 
 extension IETF.RFC.`9110`.Message.Response where Content == [Byte] {
