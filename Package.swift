@@ -13,12 +13,14 @@ let package = Package(
     ],
     products: [
         .library(name: "HTTP Server", targets: ["HTTP Server"]),
+        .library(name: "HTTP Server Build", targets: ["HTTP Server Build"]),
         .library(name: "HTTP Server Command", targets: ["HTTP Server Command"]),
         .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
         .library(name: "HTTP Server Crawl", targets: ["HTTP Server Crawl"]),
         .library(name: "HTTP Server Folder", targets: ["HTTP Server Folder"]),
     ],
     traits: [
+        .trait(name: "Build", description: "What a running server says of itself: the commit it was built from and when it started"),
         .trait(name: "Command", description: "The options of a command that serves: the address and port it listens on, and the words for a port that is taken"),
         .trait(name: "Folder", description: "The assets of a site, read from a folder of files with the content type each file's extension names"),
         .trait(name: "Socket", description: "A responder that serves HTTP/1.1 and HTTP/2 over socket, stream, RFC 9112 and RFC 9113, built from the same function"),
@@ -32,6 +34,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/command", branch: "main"),
         .package(url: "https://github.com/rule-codes/either", branch: "main"),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
+        .package(url: "https://github.com/rule-codes/git", branch: "main"),
+        .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(
             url: "https://github.com/rule-codes/http",
             branch: "main",
@@ -114,6 +118,18 @@ let package = Package(
                 .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
                 .product(name: "WHATWG HTML", package: "whatwg-html"),
                 .product(name: "Google Robots Meta Tag", package: "google-robots-meta-tag"),
+            ]
+        ),
+        .target(
+            name: "HTTP Server Build",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Build"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Build"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Build"])),
+                .product(name: "IANA Media Types", package: "iana-media-types", condition: .when(traits: ["Build"])),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Build"])),
+                .product(name: "Time", package: "time", condition: .when(traits: ["Build"])),
             ]
         ),
         .target(
@@ -206,6 +222,18 @@ let package = Package(
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP", package: "w3c-csp"),
                 .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
+            ]
+        ),
+        .testTarget(
+            name: "HTTP Server Build Tests",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .target(name: "HTTP Server Build"),
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Build"])),
+                .product(name: "Git", package: "git", condition: .when(traits: ["Build"])),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Build"])),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Build"])),
+                .product(name: "Time", package: "time", condition: .when(traits: ["Build"])),
             ]
         ),
         .testTarget(
