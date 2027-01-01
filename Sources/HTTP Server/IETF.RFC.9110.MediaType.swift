@@ -10,10 +10,6 @@ extension IETF.RFC.`9110`.MediaType {
             return nil
         }
     }
-
-    public var isTextual: Bool {
-        type == .text || [Self.json.subtype, Self.xmlApp.subtype].contains { $0 == subtype || $0 == suffix }
-    }
 }
 
 extension IETF.RFC.`9110`.MediaType {

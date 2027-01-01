@@ -1,6 +1,7 @@
 public import Byte
 import Cardinal
 public import HTTP
+import IANA_Media_Types
 import IETF_RFC_1952
 public import IETF_RFC_9110
 public import IETF_RFC_9111
