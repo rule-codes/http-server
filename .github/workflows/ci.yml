@@ -49,7 +49,7 @@ jobs:
 
   # HTTP Garden (https://github.com/narfindustries/http-garden, GPL 3.0, at one commit; its inputs are read from the
   # clone on the runner, so none of it is in the package): our server and four reference servers at recorded images
-  # read the same streams, and every difference is on the reviewed list in "HTTP Garden Differences.swift".
+  # read the same streams, and "HTTP Garden Tests.swift" says how many differences there are of each kind in "HTTP Garden Difference.swift".
   garden:
     if: ${{ !github.event.repository.private }}
     name: HTTP Garden

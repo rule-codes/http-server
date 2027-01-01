@@ -9,18 +9,17 @@
 
     @Suite(.enabled(if: unsafe getenv("HTTP_GARDEN") != nil), .bug("https://github.com/rule-codes/Issues/issues/435")) struct `HTTP Garden Tests` {
         @Test
-        func `each input of the Garden is read as the reference servers read it, but for the reviewed differences`() async throws {
+        func `each input of the Garden is read as the reference servers read it, but where ours differs on purpose`() async throws {
             let path = try #require(unsafe getenv("HTTP_GARDEN").map { unsafe String(cString: $0) })
             let trophies = try #require(Garden.contents(of: path + "/TROPHIES.md"))
             let inputs = Garden.inputs(in: trophies)
-            #expect(inputs.count >= 70)
+            #expect(inputs.count == 72)
             let events = Events()
             let responder = HTTP.Server.Responder(log: { events.log($0) }, answer: { Garden.answer($0) })
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
             let port = try await events.port()
-            var reviewed = Dictionary(uniqueKeysWithValues: Garden.differences.map { ($0.input, $0) })
-            var differences = 0
+            var differences: [Garden.Difference: [[String]]] = [:]
             for input in inputs {
                 let payload = Garden.unescaped(input)
                 async let ours = Self.exchange(payload, port: port)
@@ -41,14 +40,29 @@
                     if theirs != our { differing.append(reference.name) }
                     shown.append("\(reference.name): \(theirs)")
                 }
-                let listed = reviewed.removeValue(forKey: input)
-                if !differing.isEmpty { differences += 1 }
-                if differing != listed?.references ?? [] {
-                    Issue.record("\(input) differs from \(differing), listed \(listed?.references ?? [])\n\(shown.joined(separator: "\n"))")
+                guard !differing.isEmpty else { continue }
+                let outcomes = "\(input) differs from \(differing)\n\(shown.joined(separator: "\n"))"
+                print(outcomes)
+                if let difference = Garden.Difference(payload) {
+                    differences[difference, default: []].append(differing)
+                } else {
+                    Issue.record("\(outcomes)")
                 }
             }
-            #expect(reviewed.keys.sorted() == [], "listed, and no input of the Garden")
-            print("HTTP Garden: inputs \(inputs.count), differences \(differences), listed \(Garden.differences.count)")
+            #expect(
+                differences == [
+                    .brokenRequestLine: [["nginx"]],
+                    .emptyContentLength: [["go"], ["go"], ["go"]],
+                    .fieldNameOutsideToken: [["nginx"], ["nginx"]],
+                    .fieldLineWithoutColon: [["nginx"], ["nginx"]],
+                    .codingAndLength: [["apache"], ["go", "apache"]],
+                    .chunkedTwice: [["apache"]],
+                    .emptyListElement: [["go", "nginx"]],
+                    .octetBehindRequest: [["go", "node", "apache"]],
+                    .bareLineFeed: [["node", "apache"], ["node", "apache"]],
+                ]
+            )
+            print("HTTP Garden: inputs \(inputs.count), differences \(differences.values.joined().count)")
         }
 
         static func exchange(_ payload: [UInt8], port: Int) async -> [Garden.Outcome]? {
