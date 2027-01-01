@@ -177,7 +177,7 @@
             var served = Served(by: HTTP.Server.Responder(log: events.log, switching: switching))
             try await served.send(upgrade)
             #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 500"))
-            #expect(events.all.contains(.refused(method: "GET", path: "/echo")))
+            #expect(events.all.contains(.unwritable(method: "GET", path: "/echo")))
             await served.client.close()
             await served.task.value
         }
@@ -321,7 +321,7 @@
             _ = try await served.read(until: "\r\n\r\n")
             if isWhole { try await served.client.writer.finish() } else { await served.client.writer.close() }
             await served.task.value
-            #expect(events.all.contains { if case .cut("GET", "/echo", _) = $0 { true } else { false } } == !isWhole)
+            #expect(events.all.contains { if case .cut("GET", "/echo", _, _) = $0 { true } else { false } } == !isWhole)
         }
 
         @Test

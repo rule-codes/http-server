@@ -211,7 +211,7 @@
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
             #expect(await socket.ended())
-            #expect(await events.holds { if case .cut("GET", "/echo", _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .cut("GET", "/echo", _, _) = $0 { true } else { false } })
             socket.close()
         }
 

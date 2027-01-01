@@ -94,7 +94,7 @@
                 defer { state.refusals = 0 }
                 return (taken, state.refusals)
             }
-            for _ in stride(from: 0, to: refusals, by: 1) { responder.log(.refused(method: "", path: "")) }
+            for _ in stride(from: 0, to: refusals, by: 1) { responder.log(.refused(status: nil)) }
             return taken
         }
 

@@ -1,5 +1,6 @@
 #if Socket && !os(Windows)
     import HTTP_Server_Socket_Test_Support
+    import Async_Promise
     import Async_Shutdown
     import Byte
     import HTTP
@@ -21,7 +22,7 @@
         private func expectRefusal(_ answer: String, _ events: Events) {
             #expect(answer.hasPrefix("HTTP/1.1 500"))
             #expect(!answer.contains("marked"))
-            #expect(events.all.contains(.refused(method: "GET", path: "/")))
+            #expect(events.all.contains(.unwritable(method: "GET", path: "/")))
             #expect(!events.all.description.contains("marked"))
         }
 
@@ -242,6 +243,44 @@
         }
 
         @Test
+        func `a request line past the limit is logged as refused with 414`() async throws {
+            let events = Events()
+            var served = Served(by: HTTP.Server.Responder(log: events.log, answer: { _ in plain("hello") }))
+            let long = String(repeating: "a", count: 9_000)
+            try await served.send("GET /\(long)?token=secret HTTP/1.1\r\n")
+            #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 414"))
+            #expect(events.all == [.refused(status: 414)])
+            await served.client.close()
+            await served.task.value
+        }
+
+        @Test
+        func `a cut off answer that reaches nobody names no status`() async throws {
+            let events = Events()
+            let clock = Moved()
+            let arrived = Async.Gate()
+            var responder = HTTP.Server.Responder(
+                deadline: .seconds(10),
+                log: events.log,
+                answer: { _ in
+                    arrived.open()
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
+                    return plain("late")
+                }
+            )
+            responder.clock = clock
+            var served = Served(by: responder)
+            try await served.send("GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            await arrived.wait()
+            await served.client.close()
+            await clock.awaits(10)
+            await clock.advance(10)
+            await served.task.value
+            #expect(events.all.count == 1)
+            #expect(events.all.contains { if case .cut("GET", "/slow", nil, _) = $0 { true } else { false } })
+        }
+
+        @Test
         func `a malformed request is logged as refused, and a head that does not end in time is not`() async throws {
             let events = Events()
             let clock = Moved()
@@ -258,7 +297,7 @@
             var malformed = Served(by: responder)
             try await malformed.send("nonsense\r\n\r\n")
             #expect(try await malformed.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 400"))
-            #expect(events.all == [.refused(method: "", path: "")])
+            #expect(events.all == [.refused(status: 400)])
             await malformed.client.close()
             await malformed.task.value
         }

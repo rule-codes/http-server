@@ -236,7 +236,7 @@
             let answer = await socket.read(until: "\r\n\r\n")
             socket.close()
             #expect(answer.hasPrefix("HTTP/1.1 503"))
-            #expect(await events.holds { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
+            #expect(await events.holds { if case .cut("GET", "/slow", 503, _) = $0 { true } else { false } })
         }
 
         @Test

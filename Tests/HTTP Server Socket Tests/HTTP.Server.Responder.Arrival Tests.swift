@@ -406,7 +406,7 @@
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhe")
                 let answer = await client.read(until: "\r\n\r\n")
                 #expect(answer.hasPrefix("HTTP/1.1 503"))
-                #expect(await events.holds { if case .cut("POST", "/a", _) = $0 { true } else { false } })
+                #expect(await events.holds { if case .cut("POST", "/a", _, _) = $0 { true } else { false } })
                 client.send("llo")
                 client.send("GET /b HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 #expect(await client.read(until: "body.").hasSuffix("no body."))

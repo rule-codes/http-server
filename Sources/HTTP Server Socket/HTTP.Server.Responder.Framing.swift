@@ -7,6 +7,7 @@
     extension HTTP.Server.Responder {
         struct Framing: Sendable {
             let head: [Byte]
+            let status: Int
             let coded: Bool
             let stated: Int?
             let ending: Bool

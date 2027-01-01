@@ -43,7 +43,7 @@
             do throws(IETF.RFC.`9113`.Connection.Error) {
                 multiplex = try Multiplex(for: self, facts, elapsed: Self.elapsed(on: clock))
             } catch {
-                log(.refused(method: "", path: ""))
+                log(.refused(status: nil))
                 return await connection.close()
             }
             let reader = Ownership.Latch(connection.reader)

@@ -54,7 +54,7 @@
                 return nil
 
             case .refused(let status) where exchanges.busy(id):
-                if status != .requestTimeout { log(.refused(method: "", path: "")) }
+                if status != .requestTimeout { log(.refused(status: status.code)) }
                 await refuse(status, line.messages, line.writer)
                 return nil
 
@@ -87,7 +87,7 @@
                     await hand(change, run, after: opening, over: Line(messages: messages, writer: writer), id, exchanges, method: method, target: head.line.target.semantic, since: started)
                     return nil
                 } else {
-                    log(.refused(method: method.description, path: path))
+                    log(.unwritable(method: method.description, path: path))
                     answered = .whole(Self.failure)
                 }
 
@@ -116,7 +116,7 @@
                         Streaming(method: method, target: head.line.target.semantic, started: started)
                     )
                 }
-                log(.refused(method: method.description, path: path))
+                log(.unwritable(method: method.description, path: path))
                 answered = .whole(Self.failure)
             }
             guard var writer = arrival.writer() else { return nil }
@@ -137,11 +137,7 @@
             let ended = arrival.trailers != nil
             let (closing, keeping) = Self.persistence(of: head, messages.decoder.requests.connection)
             var outgoing = Self.unavailable
-            if case .whole(let whole) = answered {
-                outgoing = whole
-            } else {
-                log(.cut(method: method.description, path: path, after: clock.now - started))
-            }
+            if case .whole(let whole) = answered { outgoing = whole }
             if !Delivery.isCoded(outgoing.status, answering: method, version: head.line.version) {
                 outgoing.headers.remove(.transferEncoding)
             }
@@ -149,20 +145,27 @@
             let ending = closing || refusal != nil || uncounted || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
             var bytes = Self.bytes(of: outgoing, answering: method, closing: ending, keeping: keeping && !ending)
             if bytes == nil {
-                log(.refused(method: method.description, path: path))
+                log(.unwritable(method: method.description, path: path))
                 outgoing = Self.failure
                 bytes = Self.bytes(of: outgoing, answering: method, closing: ending, keeping: keeping && !ending)
             }
             var written = false
+            var isExpired = false
             if let bytes {
                 do throws(Clock.Interruption<Writer.Failure>) {
                     try await write(bytes, to: &writer)
                     written = true
                 } catch {
-                    if case .expired = error { log(.cut(method: method.description, path: path, after: limits.write)) }
+                    if case .expired = error { isExpired = true }
                 }
             }
-            if written, answered != nil { log(.answered(method: method.description, path: path, status: outgoing.status.code, after: clock.now - started)) }
+            if answered == nil {
+                log(.cut(method: method.description, path: path, status: written || isExpired ? outgoing.status.code : nil, after: clock.now - started))
+            } else if written {
+                log(.answered(method: method.description, path: path, status: outgoing.status.code, after: clock.now - started))
+            } else if isExpired {
+                log(.cut(method: method.description, path: path, status: outgoing.status.code, after: limits.write))
+            }
             if written, !ending {
                 if ended { return Line(messages: messages, writer: writer) }
                 if exchanges.idle(id), await arrival.discard(&messages, upTo: Self.rest) != nil { return Line(messages: messages, writer: writer) }

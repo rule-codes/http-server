@@ -46,8 +46,9 @@
                 await write(whole, on: id, of: multiplex, exchange)
 
             case nil:
-                log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), after: ContinuousClock().now - started))
-                _ = await multiplex.deliver(Self.unavailable, answering: exchange.method, on: id)
+                let outcome = await multiplex.deliver(Self.unavailable, answering: exchange.method, on: id)
+                let isSent = outcome == .whole || outcome == .expired
+                cut(exchange, sending: isSent ? Self.unavailable.status : nil, after: ContinuousClock().now - started)
             }
         }
 
@@ -66,7 +67,7 @@
             }
             switch outcome {
             case .whole: answeredWith(status, exchange)
-            case .expired: cut(exchange, after: limits.write)
+            case .expired: cut(exchange, sending: status, after: limits.write)
             case .cut, .gone, nil: break
             }
         }
@@ -93,10 +94,10 @@
             }
             switch outcome {
             case .cut:
-                cut(exchange, after: ContinuousClock().now - exchange.started)
+                cut(exchange, sending: answer.status, after: ContinuousClock().now - exchange.started)
                 multiplex.reset(id, .internal)
 
-            case .expired: cut(exchange, after: limits.write)
+            case .expired: cut(exchange, sending: answer.status, after: limits.write)
             case .whole, .gone: break
             }
         }
@@ -168,11 +169,11 @@
         }
 
         private func refused(_ exchange: Streaming) {
-            log(.refused(method: exchange.method.description, path: Self.logged(exchange.target)))
+            log(.unwritable(method: exchange.method.description, path: Self.logged(exchange.target)))
         }
 
-        private func cut(_ exchange: Streaming, after spent: Duration) {
-            log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), after: spent))
+        private func cut(_ exchange: Streaming, sending status: IETF.RFC.`9110`.Status?, after spent: Duration) {
+            log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), status: status?.code, after: spent))
         }
     }
 #endif

@@ -44,7 +44,7 @@
             let answered = try await client.answer(on: id)
             #expect(answered.heads.map { $0[":status"] } == ["500"])
             #expect(answered.isWhole)
-            #expect(events.all.contains(.refused(method: "GET", path: "/")))
+            #expect(events.all.contains(.unwritable(method: "GET", path: "/")))
             await client.close()
         }
 

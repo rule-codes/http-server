@@ -394,7 +394,7 @@
             #expect(!answer.isWhole)
             broken.open()
             #expect(try await client.answer(on: other).text == "whole")
-            #expect(events.all.contains { if case .cut("GET", "/broken", _) = $0 { true } else { false } })
+            #expect(events.all.contains { if case .cut("GET", "/broken", _, _) = $0 { true } else { false } })
             await client.close()
         }
 
@@ -432,7 +432,7 @@
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("/")
             #expect(try await client.answer(on: id).status == "500")
-            #expect(events.all.contains(.refused(method: "GET", path: "/")))
+            #expect(events.all.contains(.unwritable(method: "GET", path: "/")))
             await client.close()
         }
 
@@ -503,7 +503,7 @@
             let id = try await client.ask([(":method", "CONNECT"), (":authority", "example.com:443")], end: .open)
             #expect(try await client.answer(on: id).reset == .http11Required)
             #expect(events.all.count == 1)
-            #expect(events.all.contains { if case .refused("CONNECT", _) = $0 { true } else { false } })
+            #expect(events.all.contains { if case .unwritable("CONNECT", _) = $0 { true } else { false } })
             await client.close()
         }
 

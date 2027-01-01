@@ -15,8 +15,11 @@
             let redaction = HTTP.Server.Redaction(query: ["token", "key"])
             let event = HTTP.Server.Event.answered(method: "GET", path: "/hook?token=secret&page=2&key=k#top", status: 200, after: .milliseconds(3))
             #expect(redaction.redacted(event) == .answered(method: "GET", path: "/hook?token=<redacted>&page=2&key=<redacted>#top", status: 200, after: .milliseconds(3)))
-            #expect(redaction.redacted(HTTP.Server.Event.cut(method: "GET", path: "/hook?token=t", after: .seconds(1))) == .cut(method: "GET", path: "/hook?token=<redacted>", after: .seconds(1)))
-            #expect(redaction.redacted(HTTP.Server.Event.refused(method: "GET", path: "/hook?token=t")) == .refused(method: "GET", path: "/hook?token=<redacted>"))
+            #expect(
+                redaction.redacted(HTTP.Server.Event.cut(method: "GET", path: "/hook?token=t", status: 503, after: .seconds(1)))
+                    == .cut(method: "GET", path: "/hook?token=<redacted>", status: 503, after: .seconds(1))
+            )
+            #expect(redaction.redacted(HTTP.Server.Event.unwritable(method: "GET", path: "/hook?token=t")) == .unwritable(method: "GET", path: "/hook?token=<redacted>"))
             #expect(redaction.redacted(HTTP.Server.Event.stopped) == .stopped)
         }
 
@@ -49,7 +52,7 @@
         ])
         func `an event states its time in whole milliseconds, however long it is`(time: Duration, stated: String) {
             #expect(HTTP.Server.Event.answered(method: "GET", path: "/", status: 200, after: time).description == "GET / 200 \(stated) ms")
-            #expect(HTTP.Server.Event.cut(method: "GET", path: "/", after: time).description == "GET / cut off after \(stated) ms")
+            #expect(HTTP.Server.Event.cut(method: "GET", path: "/", status: nil, after: time).description == "GET / cut off after \(stated) ms, no status sent")
         }
 
         @Test(arguments: [

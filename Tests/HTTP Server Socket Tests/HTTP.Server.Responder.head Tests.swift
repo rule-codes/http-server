@@ -130,7 +130,7 @@
             await #expect(throws: Stream.Memory.Failure.cut) { try await served.read(until: "never sent") }
             #expect(closes.readers == 1)
             #expect(closes.writers == 1)
-            #expect(events.all.last == .cut(method: "GET", path: "/", after: .seconds(5)))
+            #expect(events.all.last == .cut(method: "GET", path: "/", status: 200, after: .seconds(5)))
         }
 
         @Test(arguments: [("HEAD", ""), ("POST", "3\r\none\r\n0\r\n\r\n")])
@@ -212,7 +212,7 @@
             try await served.send(Self.get)
             #expect(try await served.read(until: "one\r\n").hasSuffix("\r\n\r\n3\r\none\r\n"))
             await #expect(throws: Stream.Memory.Failure.cut) { try await served.ended() }
-            #expect(events.all.contains { if case .cut("GET", "/", _) = $0 { true } else { false } })
+            #expect(events.all.contains { if case .cut("GET", "/", _, _) = $0 { true } else { false } })
             await served.client.close()
             await served.task.value
         }
@@ -223,7 +223,7 @@
             var served = Served(by: Self.streaming(events) { Streamed(status: .ok, content: Self.chunks(["one"]), trailers: [Self.broken]) })
             try await served.send(Self.get)
             #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 500"))
-            #expect(events.all.contains(.refused(method: "GET", path: "/")))
+            #expect(events.all.contains(.unwritable(method: "GET", path: "/")))
             try await served.send(Self.next)
             #expect(try await served.read(until: "next.").hasPrefix("HTTP/1.1 200"))
             await served.client.close()

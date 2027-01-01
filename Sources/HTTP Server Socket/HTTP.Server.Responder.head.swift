@@ -62,7 +62,7 @@
             let stop = exchanges.switched(id)
             let connection = Stream.Duplex(reader: line.messages.surrender(), writer: line.writer)
             if !(await run(connection, stop)) {
-                log(.cut(method: method, path: path, after: clock.now - started))
+                log(.cut(method: method, path: path, status: change.kind.status.code, after: clock.now - started))
             }
         }
 
@@ -114,8 +114,8 @@
                 await Self.watch(messages, arrival, pump, keeping: keeping)
             }
             let outcome = await deliver(framing, relay, room, pump, writing: &writer, arrival: arrival, chunks: chunks)
-            if outcome == .cut { log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), after: ContinuousClock().now - exchange.started)) }
-            if outcome == .expired { log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), after: limits.write)) }
+            if outcome == .cut { log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), status: framing.status, after: ContinuousClock().now - exchange.started)) }
+            if outcome == .expired { log(.cut(method: exchange.method.description, path: Self.logged(exchange.target), status: framing.status, after: limits.write)) }
             if outcome == .whole, keeping {
                 watcher.cancel()
                 await watcher.value
@@ -230,7 +230,7 @@
                 headers: headers
             )
             guard let bytes = bytes(of: head) else { return nil }
-            return Framing(head: bytes, coded: coded, stated: delivery.content ? stated : nil, ending: ending, trailers: trailers)
+            return Framing(head: bytes, status: answer.status.code, coded: coded, stated: delivery.content ? stated : nil, ending: ending, trailers: trailers)
         }
 
         static func watch<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable & Sendable>(

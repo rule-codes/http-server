@@ -111,7 +111,7 @@
             #expect(goaway?.code == .flowControl)
             release.open()
             await client.close()
-            #expect(events.all == [.refused(method: "", path: "")])
+            #expect(events.all == [.refused(status: nil)])
         }
 
         @Test
@@ -389,7 +389,7 @@
             }
             #expect(seconds >= 50)
             #expect(try await client.answer(on: id).reset == .cancel)
-            #expect(await events.holds { $0 == .cut(method: "GET", path: "/slow", after: .seconds(50)) })
+            #expect(await events.holds { $0 == .cut(method: "GET", path: "/slow", status: 200, after: .seconds(50)) })
             let next = try await client.ask("HEAD", "/")
             #expect(try await client.answer(on: next).status == "200")
             await client.close()
@@ -428,7 +428,7 @@
             responder.multiplexing.settings.initialWindowSize = .max
             let client = try Multiplexed(by: responder)
             await client.served.task.value
-            #expect(events.all == [.refused(method: "", path: "")])
+            #expect(events.all == [.refused(status: nil)])
             await client.close()
         }
 
@@ -470,7 +470,7 @@
                 let id = try await client.ask("/", [("connection", "close")])
                 #expect(try await client.answer(on: id).reset == .protocol)
                 try await client.settled()
-                #expect(events.all == Array(repeating: .refused(method: "", path: ""), count: count))
+                #expect(events.all == Array(repeating: .refused(status: nil), count: count))
             }
             await client.close()
         }
@@ -493,8 +493,8 @@
             await clock.awaits(10)
             await clock.advance(10)
             #expect(try await client.answer(on: id).status == "503")
+            #expect(await events.holds { if case .cut("GET", "/slow", 503, _) = $0 { true } else { false } })
             #expect(events.all.count == 1)
-            #expect(events.all.contains { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
             await client.close()
         }
 
