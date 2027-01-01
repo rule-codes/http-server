@@ -7,6 +7,7 @@
     import IETF_RFC_3986
     import IETF_RFC_9110
     import Stream_Test_Support
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     private let chunkedHead = "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n"
@@ -54,10 +55,10 @@
         socket.send(request)
         if closingWrite { socket.finish() }
         let answer = await socket.read(until: "\r\n\r\n")
-        return (answer, await socket.ended(within: .seconds(5)))
+        return (answer, await socket.ended())
     }
 
-    @Suite(.timeLimit(.minutes(1))) struct `HTTP.Server.Responder.refusal Tests` {
+    @Suite(.hang) struct `HTTP.Server.Responder.refusal Tests` {
         @Test(arguments: refused)
         func `a request that the protocol does not allow gets an empty answer with its status and the end of the connection`(request: String, status: Int) async throws {
             let events = Events()
@@ -256,7 +257,7 @@
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             let answer = await socket.read(until: "data")
             #expect(answer.lowercased().contains("connection: close"))
-            #expect(await socket.ended(within: .seconds(5)))
+            #expect(await socket.ended())
         }
 
         @Test

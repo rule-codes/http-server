@@ -86,6 +86,7 @@ let package = Package(
             branch: "main",
             traits: [.defaults, .trait(name: "Coder", condition: .when(traits: ["Socket"]))]
         ),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
     ],
     targets: [
         .target(
@@ -222,6 +223,7 @@ let package = Package(
                 .product(name: "IETF RFC 7034", package: "ietf-rfc-7034"),
                 .product(name: "W3C CSP", package: "w3c-csp"),
                 .product(name: "WHATWG HTML Cross Origin Opener Policy", package: "whatwg-html"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ]
         ),
         .testTarget(
@@ -234,6 +236,7 @@ let package = Package(
                 .product(name: "HTTP", package: "http", condition: .when(traits: ["Build"])),
                 .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Build"])),
                 .product(name: "Time", package: "time", condition: .when(traits: ["Build"])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Build"])),
             ]
         ),
         .testTarget(
@@ -308,6 +311,9 @@ let package = Package(
                 .product(name: "IETF RFC 9113", package: "ietf-rfc-9113", condition: .when(traits: ["Socket"])),
                 .product(name: "IO", package: "io", condition: .when(traits: ["Socket"])),
                 .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Socket"])),
+                .product(name: "ISO 9945", package: "iso-9945", condition: .when(traits: ["Socket"])),
+                .product(name: "Kernel Event", package: "kernel", condition: .when(traits: ["Socket"])),
+                .product(name: "Thread Event", package: "thread", condition: .when(traits: ["Socket"])),
                 .product(name: "Ownership", package: "ownership", condition: .when(traits: ["Socket"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Socket"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Socket"])),
@@ -318,6 +324,7 @@ let package = Package(
                 .target(name: "HTTP Server Folder", condition: .when(traits: ["Folder"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Folder"])),
                 .product(name: "File System Test Support", package: "file-system", condition: .when(traits: ["Folder"])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ]
         ),
     ],

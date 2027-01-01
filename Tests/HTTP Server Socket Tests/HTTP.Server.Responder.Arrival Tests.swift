@@ -12,25 +12,24 @@
     import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import Kernel_Event
     import Stream
     import Stream_Test_Support
     import Synchronization
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension Client {
-        func push(_ bytes: [UInt8], stalled window: Duration = .seconds(10)) async -> Int {
+        func push(_ bytes: [UInt8]) async -> Int {
             var sent = 0
-            let clock = ContinuousClock()
-            var moved = clock.now
-            while sent < bytes.count, clock.now - moved < window {
-                let count = bytes[sent...].withUnsafeBytes { unsafe Self.offer(descriptor, $0) }
-                if count > 0 {
-                    sent += count
-                    moved = clock.now
-                } else {
-                    guard errno == EAGAIN || errno == EWOULDBLOCK else { break }
-                    do { try await Task.sleep(for: .milliseconds(5)) } catch { break }
-                }
+            while sent < bytes.count {
+                let count =
+                    await awaiting(.write) {
+                        let count = bytes[sent...].withUnsafeBytes { unsafe Self.offer(descriptor, $0) }
+                        return count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) ? nil : count
+                    } ?? -1
+                if count <= 0 { break }
+                sent += count
             }
             return sent
         }
@@ -47,8 +46,25 @@
         }
     }
 
-    @Suite(.timeLimit(.minutes(1))) struct `HTTP.Server.Responder.Arrival Tests` {
+    @Suite(.hang, .bug("https://github.com/rule-codes/Issues/issues/435")) struct `HTTP.Server.Responder.Arrival Tests` {
         typealias Request = IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>
+
+        static func push(_ bytes: [UInt8], from client: Client, untilStalledFor window: Duration) async -> Int {
+            var sent = 0
+            let clock = ContinuousClock()
+            var moved = clock.now
+            while sent < bytes.count, clock.now - moved < window {
+                let count = bytes[sent...].withUnsafeBytes { unsafe Client.offer(client.descriptor, $0) }
+                if count > 0 {
+                    sent += count
+                    moved = clock.now
+                } else {
+                    guard errno == EAGAIN || errno == EWOULDBLOCK else { break }
+                    do { try await Task.sleep(for: .milliseconds(5)) } catch { break }
+                }
+            }
+            return sent
+        }
 
         static func serving<Value>(
             limit: Int = 1 << 20,
@@ -83,7 +99,7 @@
 
         static let chunked = "POST /a HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhe\r\n3;x=y\r\nllo\r\n0\r\nX-Sum: 7\r\n\r\n"
 
-        @Test(arguments: [(length, "got hello []."), (chunked, "got hello [X-Sum: 7].")])
+        @Test(.bug("https://github.com/rule-codes/Issues/issues/435"), arguments: [(length, "got hello []."), (chunked, "got hello [X-Sum: 7].")])
         func `a body cut at every byte arrives whole, with its trailers, on one connection`(text: String, expected: String) async throws {
             try await Self.serving(Self.collected) { client in
                 let bytes = Array(text.utf8)
@@ -147,7 +163,7 @@
             }
         }
 
-        @Test
+        @Test(.bug("https://github.com/rule-codes/Issues/issues/435"))
         func `a sender is held back while the function does not read`() async throws {
             let size = 64 << 20
             let release = Async.Gate()
@@ -159,7 +175,7 @@
             }
             try await Self.serving(limit: size, answer) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\n")
-                let sent = await client.push([UInt8](repeating: 0x61, count: size), stalled: .milliseconds(500))
+                let sent = await Self.push([UInt8](repeating: 0x61, count: size), from: client, untilStalledFor: .milliseconds(500))
                 #expect(sent < size / 2)
                 release.open()
                 let answer = await client.read(until: "done.")
@@ -273,7 +289,7 @@
                 let early = await client.read(until: "early.")
                 #expect(early.hasSuffix("early."))
                 #expect(early.lowercased().contains("connection: close"))
-                #expect(await client.ended(within: .seconds(5)))
+                #expect(await client.ended())
             }
         }
 
@@ -296,7 +312,7 @@
                 }
                 #expect(await client.read(until: "early.").hasSuffix("early."))
                 await clock.advance(by: silence)
-                #expect(await client.ended(within: .seconds(5)))
+                #expect(await client.ended())
             }
         }
 
@@ -304,15 +320,13 @@
         func `an early answer waits for the rest no longer than the deadline`() async throws {
             let size = 32 << 20
             let answer: @Sendable (Request) async -> HTTP.Server.Answer = { _ in .whole(plain("early.")) }
-            try await Self.serving(limit: size, deadline: .milliseconds(500), answer) { client in
+            let clock = Moved()
+            try await Self.serving(limit: size, deadline: .milliseconds(500), clock: clock, answer) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\n")
-                let piece = [UInt8](repeating: 0x61, count: 1024)
-                var isCut = false
-                for _ in 0..<50 where !isCut {
-                    isCut = await client.push(piece) < piece.count
-                    try await Task.sleep(for: .milliseconds(100))
-                }
-                #expect(isCut)
+                #expect(await client.read(until: "early.").hasSuffix("early."))
+                await clock.awaits(.milliseconds(500))
+                await clock.advance(by: .milliseconds(500))
+                #expect(await client.ended())
             }
         }
 
@@ -324,7 +338,7 @@
                 #expect(await client.read(until: "early.").hasSuffix("early."))
                 let size = 80 * 1024
                 _ = await client.push(Array("\(String(size, radix: 16))\r\n".utf8) + [UInt8](repeating: 0x61, count: size))
-                #expect(await client.ended(within: .seconds(5)))
+                #expect(await client.ended())
             }
         }
 
@@ -339,7 +353,6 @@
             try await Self.serving(answer) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nExpect: 100-Continue\r\nContent-Length: 5\r\n\r\n")
                 await arrived.wait()
-                try await Task.sleep(for: .milliseconds(100))
                 var byte: UInt8 = 0
                 #expect(unsafe recv(client.descriptor, &byte, 1, Int32(MSG_DONTWAIT)) == -1)
                 release.open()
@@ -359,7 +372,7 @@
                 let answer = await client.read(until: "no.")
                 #expect(answer.hasPrefix("HTTP/1.1 200"))
                 #expect(answer.lowercased().contains("connection: close"))
-                #expect(await client.ended(within: .seconds(5)))
+                #expect(await client.ended())
             }
         }
 
@@ -399,7 +412,7 @@
             }
         }
 
-        @Test
+        @Test(.bug("https://github.com/rule-codes/Issues/issues/435"))
         func `a streamed answer reads the body while it is written, no faster than the client takes it`() async throws {
             let size = 64 << 20
             let answer: @Sendable (Request) async -> HTTP.Server.Answer = { request in
@@ -415,7 +428,7 @@
             try await Self.serving(limit: size, answer) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(size)\r\n\r\nfirst ")
                 #expect(await client.read(until: "first ").contains("first "))
-                #expect(await client.push([UInt8](repeating: 0x61, count: size), stalled: .milliseconds(500)) < size / 2)
+                #expect(await Self.push([UInt8](repeating: 0x61, count: size), from: client, untilStalledFor: .milliseconds(500)) < size / 2)
             }
         }
 

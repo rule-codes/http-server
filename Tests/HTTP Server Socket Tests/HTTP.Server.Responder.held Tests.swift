@@ -7,6 +7,7 @@
     import IETF_RFC_3986
     import IETF_RFC_9110
     import Stream
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     private func note(_ text: String) -> IETF.RFC.`9110`.Field {
@@ -215,7 +216,7 @@
             #expect(closes.writers == 1)
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `a server that stops ends an open stream at once, however long its answers may take`() async throws {
             let (chunks, _) = AsyncStream<[Byte]>.makeStream()
             let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(Self.streaming(chunks))

@@ -7,9 +7,10 @@
     import IETF_RFC_9110
     import Stream
     import Stream_Test_Support
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
-    @Suite(.timeLimit(.minutes(1))) struct `HTTP.Server.Responder.head Tests` {
+    @Suite(.hang) struct `HTTP.Server.Responder.head Tests` {
         typealias Streamed = IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>
 
         static let get = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"

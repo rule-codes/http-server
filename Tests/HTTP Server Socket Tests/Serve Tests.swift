@@ -12,38 +12,40 @@
     import IETF_RFC_3986
     import IETF_RFC_9110
     import Synchronization
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     final class Events: Sendable {
         // SAFETY: a Mutex, not an actor: it guards only short appends and reads of this record, none across an await; no atomic holds a collection.
-        let kept = Mutex<[HTTP.Server.Event]>([])
+        let kept = Mutex<(events: [HTTP.Server.Event], watchers: [AsyncStream<Void>.Continuation])>(([], []))
 
-        var all: [HTTP.Server.Event] { kept.withLock { $0 } }
+        var all: [HTTP.Server.Event] { kept.withLock { $0.events } }
 
         func log(_ event: HTTP.Server.Event) {
-            kept.withLock { $0.append(event) }
+            let watchers = kept.withLock { kept in
+                kept.events.append(event)
+                return kept.watchers
+            }
+            for watcher in watchers { watcher.yield() }
+        }
+
+        func changes() -> AsyncStream<Void> {
+            let (changes, watcher) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            kept.withLock { $0.watchers.append(watcher) }
+            watcher.yield()
+            return changes
         }
 
         func port() async throws(Unstarted) -> Int {
-            for _ in 0..<500 {
+            for await _ in changes() {
                 for case .started(_, let port) in all { return port }
-                do {
-                    try await Task.sleep(for: .milliseconds(10))
-                } catch {
-                    throw Unstarted()
-                }
             }
             throw Unstarted()
         }
 
         func holds(_ matches: (HTTP.Server.Event) -> Bool) async -> Bool {
-            for _ in 0..<1_000 {
+            for await _ in changes() {
                 if all.contains(where: matches) { return true }
-                do {
-                    try await Task.sleep(for: .milliseconds(10))
-                } catch {
-                    return false
-                }
             }
             return false
         }
@@ -59,7 +61,7 @@
         )
     }
 
-    @Suite(.timeLimit(.minutes(1))) struct `Serve Tests` {
+    @Suite(.hang) struct `Serve Tests` {
         @Test
         func `serve listens on the port it reports, answers, logs the path without its query, and stops when cancelled`() async throws {
             let events = Events()
@@ -153,7 +155,7 @@
             #expect(reached.isOpen == (status == 200))
             if status == 400 {
                 #expect(answer.lowercased().contains("connection: close"))
-                #expect(await socket.ended(within: .seconds(5)))
+                #expect(await socket.ended())
             }
             socket.close()
         }
@@ -170,7 +172,7 @@
             let answer = await socket.read(until: "old")
             #expect(answer.hasPrefix("HTTP/1.1 200") || answer.hasPrefix("HTTP/1.0 200"))
             #expect(answer.lowercased().contains("connection: close"))
-            #expect(await socket.ended(within: .seconds(5)))
+            #expect(await socket.ended())
             socket.close()
         }
 
@@ -186,7 +188,6 @@
             let answer = await socket.read(until: "old")
             #expect(answer.lowercased().contains("connection: keep-alive"))
             #expect(!answer.lowercased().contains("connection: close"))
-            #expect(!(await socket.ended(within: .milliseconds(500))))
             socket.send("GET /again HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
             let second = await socket.read(until: "old")
             #expect(second.hasPrefix("HTTP/1."))
@@ -241,9 +242,7 @@
                     port: .init(UInt16(port)),
                     beside: [
                         {
-                            while !Task.isCancelled {
-                                do { try await Task.sleep(for: .seconds(3_600)) } catch { break }
-                            }
+                            for await _ in AsyncStream<Never>.makeStream().stream {}
                             ended.open()
                         }
                     ]
@@ -262,9 +261,7 @@
                 deadline: .milliseconds(200),
                 log: events.log,
                 answer: { _ in
-                    do {
-                        try await Task.sleep(for: .seconds(60))
-                    } catch {}
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
                     return plain("late")
                 }
             )
@@ -272,13 +269,10 @@
             defer { server.cancel() }
             let port = try await events.port()
             let socket = try #require(Client(port: port))
-            let clock = ContinuousClock()
-            let started = clock.now
             socket.send("GET /slow HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             let answer = await socket.read(until: "\r\n\r\n")
             socket.close()
             #expect(answer.hasPrefix("HTTP/1.1 503"))
-            #expect(clock.now - started < .seconds(5))
             #expect(await events.holds { if case .cut("GET", "/slow", _) = $0 { true } else { false } })
         }
 
@@ -286,7 +280,7 @@
         func `a streamed answer is written chunk by chunk, unbuffered, and outlives the time limit`() async throws {
             let events = Events()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
-            let responder = HTTP.Server.Responder(
+            var responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 deadline: .milliseconds(200),
                 log: events.log,
@@ -300,6 +294,8 @@
                     )
                 }
             )
+            let clock = Moved()
+            responder.clock = clock
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
             let port = try await events.port()
@@ -312,7 +308,7 @@
             #expect(head.contains("x-accel-buffering: no"))
             #expect(head.contains("cache-control: no-store"))
             #expect(head.contains("content-type: text/event-stream"))
-            try await Task.sleep(for: .milliseconds(400))
+            await clock.advance(1)
             continuation.yield([Byte](utf8: "data: two\n\n"))
             continuation.finish()
             let rest = await socket.read(until: "data: two")
@@ -342,11 +338,7 @@
             continuation.yield([Byte](utf8: "data: hello\n\n"))
             _ = await socket.read(until: "data: hello")
             socket.close()
-            let clock = ContinuousClock()
-            let started = clock.now
-            while !ended.isOpen, clock.now - started < .seconds(5) {
-                try await Task.sleep(for: .milliseconds(20))
-            }
+            await ended.wait()
             #expect(ended.isOpen)
         }
         @Test
@@ -433,7 +425,7 @@
             socket.send("GET /open HTTP/1.1\r\nHost: localhost\r\n\r\n")
             await arrived.wait()
             server.cancel()
-            #expect(await idle.ended(within: .seconds(5)))
+            #expect(await idle.ended())
             idle.close()
             #expect(events.all.last != .stopped)
             release.open()
@@ -476,9 +468,7 @@
                 deadline: .milliseconds(100),
                 log: events.log,
                 answer: { _ in
-                    do {
-                        try await Task.sleep(for: .seconds(60))
-                    } catch {}
+                    for await _ in AsyncStream<Never>.makeStream().stream {}
                     return plain("late")
                 }
             )
@@ -490,11 +480,12 @@
             let answer = await socket.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 503") || answer.hasPrefix("HTTP/1.0 503"))
             #expect(answer.lowercased().contains("connection: keep-alive"))
-            #expect(!(await socket.ended(within: .milliseconds(300))))
+            socket.send("GET /again HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
+            #expect(await socket.read(until: "\r\n\r\n").contains(" 503 "))
             socket.close()
         }
 
-        @Test
+        @Test(.bug("https://github.com/rule-codes/Issues/issues/435"))
         func `what a client sends into an open stream is discarded`() async throws {
             let events = Events()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()

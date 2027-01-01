@@ -12,7 +12,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `an address of a crawl is its origin and a path`() async {
             let crawl = await HTTP.Server.Crawl(origin: "http://a", answer: { _ in IETF.RFC.`9110`.Message.Response(html: "<a href=\"/b\">b</a>") })
             Self.record("HTTP.Server.Crawl.address(_:)", expected: 1) {
@@ -20,7 +20,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `the indexed pages of a crawl are a new sorted list`() async {
             let crawl = await HTTP.Server.Crawl(origin: "http://a", answer: { _ in IETF.RFC.`9110`.Message.Response(html: "<a href=\"/b\">b</a>") })
             Self.record("HTTP.Server.Crawl.indexed", expected: 5) {
@@ -28,7 +28,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `opening a path reads it against the robots rules`() async {
             let crawl = await HTTP.Server.Crawl(origin: "http://a", answer: { _ in IETF.RFC.`9110`.Message.Response(html: "<a href=\"/b\">b</a>") })
             Self.record("HTTP.Server.Crawl.open(_:)", expected: 1) {
@@ -36,7 +36,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `the violations of a crawl are a new list built from its pages`() async {
             let crawl = await HTTP.Server.Crawl(origin: "http://a", answer: { _ in IETF.RFC.`9110`.Message.Response(html: "<a href=\"/b\">b</a>") })
             Self.record("HTTP.Server.Crawl.violations()", expected: 25) {

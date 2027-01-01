@@ -4,9 +4,10 @@
     import Stream
     import Stream_Test_Support
     import Thread_Event_Stream
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
-    @Suite(.enabled(if: unsafe getenv("IDLE_SERVER") != nil), .timeLimit(.minutes(5))) struct `Idle Connections Tests` {
+    @Suite(.enabled(if: unsafe getenv("IDLE_SERVER") != nil), .hang) struct `Idle Connections Tests` {
         static let connections = 10_000
 
         static let bound = 84 * 1024

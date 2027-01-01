@@ -6,6 +6,7 @@
     import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     typealias Reply = HTTP.Server.Responder.Reply
@@ -31,7 +32,7 @@
         return (server, try await events.port())
     }
 
-    @Suite(.timeLimit(.minutes(1))) struct `Switch Tests` {
+    @Suite(.hang) struct `Switch Tests` {
         @Test
         func `an upgrade the client asked for gets 101 and the connection, which echoes`() async throws {
             let events = Events()
@@ -180,7 +181,7 @@
             let socket = try #require(Client(port: port))
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
-            #expect(await socket.ended(within: .seconds(5)))
+            #expect(await socket.ended())
             socket.close()
         }
 
@@ -208,7 +209,7 @@
             let socket = try #require(Client(port: port))
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
-            #expect(await socket.ended(within: .seconds(5)))
+            #expect(await socket.ended())
             #expect(await events.holds { if case .cut("GET", "/echo", _) = $0 { true } else { false } })
             socket.close()
         }
@@ -242,35 +243,34 @@
         func `a function that does not end after it is told to stop is cancelled after the deadline`() async throws {
             let events = Events()
             let cancelled = Async.Gate()
-            let (server, port) = try await started(
-                .init(
-                    limit: { _ in 64 },
-                    deadline: .milliseconds(200),
-                    log: events.log,
-                    switching: { request in
-                        do throws(Switch.Refusal) {
-                            return .switching(
-                                try Switch(upgrading: request, to: "echo") { (_: consuming Switch.Connection, _: Switch.Stop) async in
-                                    do {
-                                        try await Task.sleep(for: .seconds(3_600))
-                                    } catch {
-                                        cancelled.open()
-                                    }
-                                }
-                            )
-                        } catch {
-                            return refused(error)
-                        }
+            let clock = Moved()
+            var responder = HTTP.Server.Responder(
+                limit: { _ in 64 },
+                deadline: .milliseconds(200),
+                log: events.log,
+                switching: { request in
+                    do throws(Switch.Refusal) {
+                        return .switching(
+                            try Switch(upgrading: request, to: "echo") { (_: consuming Switch.Connection, _: Switch.Stop) async in
+                                for await _ in AsyncStream<Never>.makeStream().stream {}
+                                cancelled.open()
+                            }
+                        )
+                    } catch {
+                        return refused(error)
                     }
-                ),
-                events
+                }
             )
+            responder.clock = clock
+            let (server, port) = try await started(responder, events)
             let socket = try #require(Client(port: port))
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
-            try await Task.sleep(for: .milliseconds(400))
+            await clock.advance(1)
             #expect(!cancelled.isOpen)
             server.cancel()
+            await clock.awaits(.milliseconds(1_200))
+            await clock.advance(by: .milliseconds(200))
             try await server.value
             #expect(cancelled.isOpen)
             socket.close()

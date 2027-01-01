@@ -139,37 +139,6 @@
             return String(decoding: contents, as: UTF8.self)
         }
 
-        static func exchange(_ payload: [UInt8], port: Int) async -> [Outcome]? {
-            guard let client = Client(port: port) else { return nil }
-            defer { client.close() }
-            var sent = 0
-            while sent < payload.count {
-                let count = payload[sent...].withUnsafeBytes { unsafe send(client.descriptor, $0.baseAddress, $0.count, Int32(MSG_NOSIGNAL)) }
-                guard count > 0 else { break }
-                sent += count
-            }
-            var received: [UInt8] = []
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            let clock = ContinuousClock()
-            var latest = clock.now
-            while clock.now - latest < .seconds(1) {
-                let count = buffer.withUnsafeMutableBytes { unsafe recv(client.descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
-                if count > 0 {
-                    received += buffer[..<count]
-                    latest = clock.now
-                } else if count == 0 || (errno != EAGAIN && errno != EWOULDBLOCK) {
-                    break
-                } else {
-                    do {
-                        try await clock.sleep(for: .milliseconds(10))
-                    } catch {
-                        break
-                    }
-                }
-            }
-            return outcomes(of: received[...])
-        }
-
         static func outcomes(of stream: ArraySlice<UInt8>) -> [Outcome] {
             var rest = stream
             var outcomes: [Outcome] = []

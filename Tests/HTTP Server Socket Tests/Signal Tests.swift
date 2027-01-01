@@ -31,7 +31,7 @@
                 let answer = await socket.read(until: "whole answer")
                 #expect(answer.hasPrefix("HTTP/1.1 200"))
                 #expect(answer.hasSuffix("whole answer"))
-                #expect(await socket.ended(within: .seconds(5)))
+                #expect(await socket.ended())
                 socket.close()
                 try await Self.read(&output, into: &said, until: "stopped\n")
                 #expect(said == "port \(port)\nopen\ntold\nstopped\n")

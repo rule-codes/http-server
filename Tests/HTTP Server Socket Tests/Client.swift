@@ -4,6 +4,10 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
+    @_spi(Syscall) import ISO_9945
+    import Kernel
+    import Kernel_Event
+    import Thread_Event
 
     final class Client: Sendable {
         let descriptor: Int32
@@ -63,22 +67,40 @@
             _ = shutdown(descriptor, Int32(SHUT_WR))
         }
 
+        func awaiting<Value>(_ interest: Kernel.Event.Interest, _ attempt: () -> Value?) async -> Value? {
+            let lent = Kernel.Descriptor(_rawValue: descriptor)
+            var value: Value?
+            do {
+                let actor = try Kernel.Event.Actor.shared()
+                let registration = try await actor.register(lent: lent)
+                while !Task.isCancelled {
+                    value = attempt()
+                    if value != nil { break }
+                    do { try await actor.wait(registration, for: interest) } catch { break }
+                }
+                await actor.deregister(registration, lent: lent)
+            } catch {}
+            _ = lent.take()
+            return value
+        }
+
+        func arrived(into buffer: inout [UInt8]) async -> Int {
+            await awaiting(.read) {
+                var count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
+                if count < 0, errno == ECONNRESET {
+                    count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
+                }
+                return count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) ? nil : count
+            } ?? -1
+        }
+
         func read(until marker: String) async -> String {
             var received: [UInt8] = []
             var buffer = [UInt8](repeating: 0, count: 4096)
             while !String(decoding: received, as: UTF8.self).contains(marker) {
-                let count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
-                if count > 0 {
-                    received += buffer[..<count]
-                } else if count == 0 {
-                    break
-                } else {
-                    do {
-                        try await Task.sleep(for: .milliseconds(10))
-                    } catch {
-                        break
-                    }
-                }
+                let count = await arrived(into: &buffer)
+                if count <= 0 { break }
+                received += buffer[..<count]
             }
             return String(decoding: received, as: UTF8.self)
         }
@@ -87,35 +109,24 @@
             var buffer = [UInt8](repeating: 0, count: 64 * 1024)
             var received = 0
             while true {
-                let count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
-                if count > 0 {
-                    received += count
-                } else if count == 0 {
-                    return received
-                } else {
-                    do {
-                        try await Task.sleep(for: .milliseconds(10))
-                    } catch {
-                        return received
-                    }
-                }
+                let count = await arrived(into: &buffer)
+                if count <= 0 { return received }
+                received += count
             }
         }
 
-        func ended(within window: Duration) async -> Bool {
+        func ended() async -> Bool {
             var buffer = [UInt8](repeating: 0, count: 4096)
-            let clock = ContinuousClock()
-            let started = clock.now
-            while clock.now - started < window {
-                let count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
-                if count == 0 { return true }
-                do {
-                    try await Task.sleep(for: .milliseconds(10))
-                } catch {
-                    return false
-                }
+            while true {
+                let count = await arrived(into: &buffer)
+                if count <= 0 { return count == 0 }
             }
-            return false
+        }
+
+        var isQuiet: Bool {
+            var byte: UInt8 = 0
+            let count = unsafe recv(descriptor, &byte, 1, Int32(MSG_DONTWAIT | MSG_PEEK))
+            return count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)
         }
 
         func reset() {

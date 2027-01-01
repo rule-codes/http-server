@@ -4,9 +4,10 @@
     import Stream
     import Stream_Test_Support
     import Thread_Event_Stream
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
-    @Suite(.enabled(if: unsafe getenv("SLOWHTTPTEST") != nil), .timeLimit(.minutes(3))) struct `slowhttptest Tests` {
+    @Suite(.enabled(if: unsafe getenv("SLOWHTTPTEST") != nil), .hang, .bug("https://github.com/rule-codes/Issues/issues/435")) struct `slowhttptest Tests` {
         @Test(arguments: Mode.all)
         func `a mode of slowhttptest leaves a second client answered and each of its connections closed within the limit`(
             _ mode: Mode
@@ -47,7 +48,7 @@
                 let first = try #require(Client(port: port))
                 let used = first.local
                 first.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-                #expect(await first.ended(within: .seconds(5)))
+                #expect(await first.ended())
                 first.close()
                 let second = try #require(Client(port: port, from: (Self.second, used)))
                 second.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
@@ -58,29 +59,6 @@
                 await output.close()
             }
         }
-    }
-
-    extension `slowhttptest Tests` {
-        static let second = "127.0.0.2"
-
-        struct Mode: Sendable, CustomTestStringConvertible {
-            let testDescription: String
-
-            let arguments: [String]
-
-            let path: String
-
-            let limit: Int
-
-            let stalls: Bool
-
-            static let all = [
-                Mode(testDescription: "slow head", arguments: ["-H", "-i", "10"], path: "/", limit: 60, stalls: true),
-                Mode(testDescription: "slow body", arguments: ["-B", "-i", "10", "-s", "8192"], path: "/", limit: 20, stalls: true),
-                Mode(testDescription: "slow read", arguments: ["-X", "-n", "70", "-z", "32", "-w", "512", "-y", "1024"], path: "/large", limit: 60, stalls: true),
-                Mode(testDescription: "ranges", arguments: ["-R"], path: "/", limit: 75, stalls: false),
-            ]
-        }
 
         struct Span {
             let first: ContinuousClock.Instant
@@ -90,10 +68,6 @@
             var isOpen: Bool
 
             var held: Duration { last - first }
-        }
-
-        static var tool: String? {
-            unsafe getenv("SLOWHTTPTEST").map { unsafe String(cString: $0) }
         }
 
         static func watch(port: Int, for window: Duration) async throws -> [Int: Span] {
@@ -121,6 +95,33 @@
                 try await clock.sleep(for: .milliseconds(200))
             }
             return seen
+        }
+    }
+
+    extension `slowhttptest Tests` {
+        static let second = "127.0.0.2"
+
+        struct Mode: Sendable, CustomTestStringConvertible {
+            let testDescription: String
+
+            let arguments: [String]
+
+            let path: String
+
+            let limit: Int
+
+            let stalls: Bool
+
+            static let all = [
+                Mode(testDescription: "slow head", arguments: ["-H", "-i", "10"], path: "/", limit: 60, stalls: true),
+                Mode(testDescription: "slow body", arguments: ["-B", "-i", "10", "-s", "8192"], path: "/", limit: 20, stalls: true),
+                Mode(testDescription: "slow read", arguments: ["-X", "-n", "70", "-z", "32", "-w", "512", "-y", "1024"], path: "/large", limit: 60, stalls: true),
+                Mode(testDescription: "ranges", arguments: ["-R"], path: "/", limit: 75, stalls: false),
+            ]
+        }
+
+        static var tool: String? {
+            unsafe getenv("SLOWHTTPTEST").map { unsafe String(cString: $0) }
         }
 
         static func sockets(port: Int) -> [Int: Bool] {

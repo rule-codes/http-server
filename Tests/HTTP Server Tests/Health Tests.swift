@@ -3,6 +3,7 @@ import Byte
 import HTTP
 import HTTP_Server
 import IETF_RFC_9110
+import Standard_Library_Extensions_Test_Support
 import Synchronization
 import Testing
 
@@ -15,20 +16,20 @@ import Testing
         HTTP.Server.Probe { passing }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `health answers 200 with an empty body while every probe passes`() async throws {
         let answer = try #require(await HTTP.Server.Health([passing(true), passing(true)]).answer(request("/health")))
         #expect(answer.status == .ok)
         #expect((answer.content ?? []).isEmpty)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [[true, false], [false, true], [false, false]])
+    @Test(.hang, arguments: [[true, false], [false, true], [false, false]])
     func `health answers 503 when any probe fails`(passes: [Bool]) async throws {
         let answer = try #require(await HTTP.Server.Health(passes.map(passing)).answer(request("/health")))
         #expect(answer.status == .serviceUnavailable)
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `health names the reason of the probe that fails`() async throws {
         let failing = HTTP.Server.Probe { "database: connection" }
         let answer = try #require(await HTTP.Server.Health([passing(true), failing]).answer(request("/health")))
@@ -36,22 +37,17 @@ import Testing
         #expect(answer.content == [Byte](utf8: "database: connection"))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `a probe that hangs gives 503 at its deadline`() async throws {
         let hanging = HTTP.Server.Probe(deadline: .milliseconds(100)) {
-            do {
-                try await Task.sleep(for: .seconds(60))
-            } catch {}
+            for await _ in AsyncStream<Never>.makeStream().stream {}
             return true
         }
-        let clock = ContinuousClock()
-        let started = clock.now
         let answer = try #require(await HTTP.Server.Health([passing(true), hanging]).answer(request("/health")))
         #expect(answer.status == .serviceUnavailable)
-        #expect(clock.now - started < .seconds(5))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `the liveness path answers 200 and touches no probe`() async throws {
         let touched = Touched()
         let probe = HTTP.Server.Probe {
@@ -64,20 +60,20 @@ import Testing
         #expect(!wasTouched)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: ["/health", "/health/live"])
+    @Test(.hang, arguments: ["/health", "/health/live"])
     func `health is neither cached nor indexed`(path: String) async throws {
         let answer = try #require(await HTTP.Server.Health([passing(true)]).answer(request(path)))
         #expect(answer.headers[.cacheControl].first?.description == "no-store")
         #expect(answer.headers.first { $0.name.description.lowercased() == "x-robots-tag" }?.value.description == "noindex")
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `health answers HEAD and refuses a post`() async throws {
         #expect(await HTTP.Server.Health([passing(true)]).answer(request("/health", method: .head))?.status == .ok)
         #expect(await HTTP.Server.Health([passing(true)]).answer(request("/health", method: .post))?.status == .methodNotAllowed)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: ["/", "/healthy", "/health/other", "/apps"])
+    @Test(.hang, arguments: ["/", "/healthy", "/health/other", "/apps"])
     func `any other path is not health's to answer`(path: String) async {
         #expect(await HTTP.Server.Health([passing(true)]).answer(request(path)) == nil)
     }

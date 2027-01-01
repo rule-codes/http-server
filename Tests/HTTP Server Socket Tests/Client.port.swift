@@ -16,12 +16,9 @@
         }
 
         func isLeft() async -> Bool {
-            var byte: UInt8 = 0
-            while unsafe recv(descriptor, &byte, 1, Int32(MSG_DONTWAIT)) < 0 {
-                guard errno == EAGAIN || errno == EWOULDBLOCK else { return true }
-                do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
-            }
-            return byte == 0
+            var byte = [UInt8](repeating: 0, count: 1)
+            let count = await arrived(into: &byte)
+            return count <= 0 || byte[0] == 0
         }
     }
 #endif

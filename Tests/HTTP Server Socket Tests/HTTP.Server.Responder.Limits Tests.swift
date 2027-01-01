@@ -15,8 +15,6 @@
     @Suite struct `HTTP.Server.Responder.Limits Tests` {
         static let request = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
 
-        static let still = Duration.milliseconds(200)
-
         static func echoing(limit: Int = 64, connections: Cardinal = Cardinal(UInt(4_096)), on clock: Moved, _ events: Events) -> HTTP.Server.Responder {
             var responder = HTTP.Server.Responder(
                 limit: { _ in limit },
@@ -78,12 +76,12 @@
             defer { other.close() }
             other.send(Self.request)
             #expect(await other.read(until: "here").hasPrefix("HTTP/1.1 200"))
-            #expect(!(await slow.ended(within: Self.still)))
+            #expect(slow.isQuiet)
             await clock.advance(3)
             let answer = await slow.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 408"))
             #expect(answer.lowercased().contains("connection: close"))
-            #expect(await slow.ended(within: .seconds(5)))
+            #expect(await slow.ended())
         }
 
         @Test
@@ -96,7 +94,7 @@
             defer { silent.close() }
             await clock.awaits(60)
             await clock.advance(59)
-            #expect(!(await silent.ended(within: Self.still)))
+            #expect(silent.isQuiet)
             await clock.advance(1)
             #expect(await silent.read(until: "never sent").isEmpty)
         }
@@ -113,7 +111,7 @@
             _ = await client.read(until: "here")
             await clock.awaits(75)
             await clock.advance(74)
-            #expect(!(await client.ended(within: Self.still)))
+            #expect(client.isQuiet)
             await clock.advance(1)
             #expect(await client.read(until: "never sent").isEmpty)
         }
@@ -133,7 +131,7 @@
             client.send("GET /")
             await clock.awaits(130)
             await clock.advance(59)
-            #expect(!(await client.ended(within: Self.still)))
+            #expect(client.isQuiet)
             await clock.advance(1)
             #expect(await client.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 408"))
         }
@@ -156,7 +154,7 @@
             client.send(start)
             await clock.awaits(70, times: 2)
             await clock.advance(59)
-            #expect(!(await client.ended(within: Self.still)))
+            #expect(client.isQuiet)
             await clock.advance(1)
             let answer = await client.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 408"))
@@ -180,7 +178,7 @@
             slow.send(piece)
             await clock.awaits(20)
             await clock.advance(9)
-            #expect(!(await slow.ended(within: Self.still)))
+            #expect(slow.isQuiet)
             await clock.advance(1)
             let answer = await slow.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 408"))
@@ -269,7 +267,7 @@
             client.send("efgh")
             await clock.awaits(120)
             await clock.advance(50)
-            #expect(!(await client.ended(within: Self.still)))
+            #expect(client.isQuiet)
             client.send("ij")
             #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
         }
@@ -291,9 +289,9 @@
             slow.send("abcd")
             await clock.awaits(20)
             await clock.advance(9)
-            #expect(!(await slow.ended(within: Self.still)))
+            #expect(slow.isQuiet)
             await clock.advance(1)
-            #expect(await slow.ended(within: .seconds(5)))
+            #expect(await slow.ended())
         }
 
         @Test
@@ -361,8 +359,10 @@
             let further = try #require(Client(port: port))
             defer { further.close() }
             further.send(Self.request)
-            #expect(!(await further.ended(within: Self.still)))
-            #expect(!events.all.contains { if case .answered = $0 { true } else { false } })
+            idle[0].send(Self.request)
+            #expect(await idle[0].read(until: "here").hasPrefix("HTTP/1.1 200"))
+            #expect(further.isQuiet)
+            #expect(events.all.count { if case .answered = $0 { true } else { false } } <= 1)
             await clock.awaits(60)
             await clock.advance(60)
             #expect(await further.read(until: "here").hasPrefix("HTTP/1.1 200"))

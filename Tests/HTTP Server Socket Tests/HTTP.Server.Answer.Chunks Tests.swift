@@ -7,6 +7,7 @@
     import HTTP_Server_Socket
     import IETF_RFC_3986
     import IETF_RFC_9110
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @Suite
@@ -142,7 +143,8 @@
             socket.send("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
             let first = await socket.read(until: "\r\n\r\none")
             #expect(first.lowercased().contains("connection: keep-alive"))
-            #expect(!(await socket.ended(within: .milliseconds(300))))
+            socket.send("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
+            #expect(await socket.read(until: "\r\n\r\none").hasPrefix("HTTP/1."))
         }
 
         @Test
@@ -178,7 +180,7 @@
             #expect(!answer.lowercased().contains("cache-control"))
         }
 
-        @Test
+        @Test(.bug("https://github.com/rule-codes/Issues/issues/435"))
         func `the source waits for a slow reader and ends when the reader goes away`() async throws {
             let events = Events()
             let ended = Async.Gate()
@@ -209,7 +211,7 @@
             #expect(count < 64)
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `an answer that is a response or a stream goes out as what it is, a stream before it ends`() async throws {
             typealias Response = IETF.RFC.`9110`.Message.Response
             let events = Events()

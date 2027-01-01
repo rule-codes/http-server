@@ -5,6 +5,7 @@ import HTTP_Server
 import HTTP_Server_Crawl
 import IANA_Media_Types
 import IETF_RFC_9110
+import Standard_Library_Extensions_Test_Support
 import Testing
 
 @Suite
@@ -55,7 +56,7 @@ struct `Crawl Tests` {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `a crawl reaches the start, the sitemap and every link, and keeps robots.txt`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         #expect(Set(crawl.pages.keys.compactMap(\.reference)) == ["/", "/nl", "/private", "/hidden", "/api", "/gone", "/moved"])
@@ -64,7 +65,7 @@ struct `Crawl Tests` {
         #expect(crawl.indexed.compactMap(\.path.reference) == ["/", "/nl", "/private"])
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `a crawl stops at its page limit and reads llms.txt`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin, limit: Cardinal(2)) { Self.site($0) }
         #expect(crawl.pages.count == 2)
@@ -134,7 +135,7 @@ struct `Crawl Tests` {
         #expect(found.contains { $0.law == .description && $0.detail == "0 characters" })
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `each law names the page that breaks it`() async {
         let crawl = await HTTP.Server.Crawl(origin: Self.origin) { Self.site($0) }
         let found = Set(crawl.violations().map { "\($0.path.reference ?? "") \($0.law)" })

@@ -4,9 +4,10 @@ import Cardinal
 import HTTP
 import HTTP_Server
 import IETF_RFC_9110
+import Standard_Library_Extensions_Test_Support
 import Testing
 
-@Suite(.timeLimit(.minutes(1))) struct `HTTP.Server.Room Tests` {
+@Suite(.hang) struct `HTTP.Server.Room Tests` {
     static var parts: AsyncStream<[Byte]> {
         AsyncStream { parts in
             parts.yield([Byte](utf8: "answer"))

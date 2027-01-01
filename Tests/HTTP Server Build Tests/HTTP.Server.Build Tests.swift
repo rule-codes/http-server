@@ -5,6 +5,7 @@
     import HTTP_Server
     import HTTP_Server_Build
     import IETF_RFC_9110
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Time
 
@@ -17,7 +18,7 @@
             IETF.RFC.`9110`.Message.Request(method: method, target: IETF.RFC.`9110`.Target(unchecked: path))
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `the answer names the commit and when the server started`() throws {
             let build = HTTP.Server.Build(head: Self.commit + "\n", started: Self.started)
             let answer = try #require(build.answer(request("/build")))
@@ -25,13 +26,13 @@
             #expect(answer.content == [Byte](utf8: #"{"commit":"\#(Self.commit)","started":1798718000}"#))
         }
 
-        @Test(.timeLimit(.minutes(1)), arguments: ["", "ref: refs/heads/main", "a1a1a1a"])
+        @Test(.hang, arguments: ["", "ref: refs/heads/main", "a1a1a1a"])
         func `a head that names no commit states none`(head: String) throws {
             let answer = try #require(HTTP.Server.Build(head: head, started: Self.started).answer(request("/build")))
             #expect(answer.content == [Byte](utf8: #"{"commit":null,"started":1798718000}"#))
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `only the build path is answered, and only to a reader`() throws {
             let build = HTTP.Server.Build(head: Self.commit, started: Self.started)
             #expect(build.answer(request("/")) == nil)
