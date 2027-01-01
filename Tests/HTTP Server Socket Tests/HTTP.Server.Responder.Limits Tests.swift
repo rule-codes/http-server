@@ -360,11 +360,11 @@
             let further = try #require(Client(port: port))
             defer { further.close() }
             further.send(Self.request)
+            await clock.awaits(60, times: 3)
             idle[0].send(Self.request)
             #expect(await idle[0].read(until: "here").hasPrefix("HTTP/1.1 200"))
             #expect(further.isQuiet)
             #expect(events.all.count { if case .answered = $0 { true } else { false } } <= 1)
-            await clock.awaits(60)
             await clock.advance(60)
             #expect(await further.read(until: "here").hasPrefix("HTTP/1.1 200"))
         }
