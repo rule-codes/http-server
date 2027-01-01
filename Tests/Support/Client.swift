@@ -4,15 +4,15 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
-    @_spi(Syscall) import ISO_9945
+    @_spi(Syscall) import ISO_9945_Kernel_Test_Support
     import Kernel
-    import Kernel_Event
+    package import Kernel_Event
     import Thread_Event
 
-    final class Client: Sendable {
-        let descriptor: Int32
+    package final class Client: Sendable {
+        package let descriptor: Int32
 
-        init?(port: Int, from source: (address: Swift.String, port: Int)? = nil) {
+        package init?(port: Int, from source: (address: Swift.String, port: Int)? = nil) {
             #if canImport(Darwin)
                 let descriptor = socket(AF_INET, SOCK_STREAM, 0)
             #else
@@ -46,7 +46,7 @@
             self.descriptor = descriptor
         }
 
-        var local: Int {
+        package var local: Int {
             var address = sockaddr_in()
             var length = socklen_t(MemoryLayout<sockaddr_in>.size)
             let found = withUnsafeMutablePointer(to: &address) { pointer in
@@ -55,19 +55,19 @@
             return found == 0 ? Int(UInt16(bigEndian: address.sin_port)) : 0
         }
 
-        func send(_ text: String) {
+        package func send(_ text: String) {
             send(Array(text.utf8))
         }
 
-        func send(_ bytes: [UInt8]) {
+        package func send(_ bytes: [UInt8]) {
             _ = bytes.withUnsafeBytes { unsafe write(descriptor, $0.baseAddress, $0.count) }
         }
 
-        func finish() {
+        package func finish() {
             _ = shutdown(descriptor, Int32(SHUT_WR))
         }
 
-        func awaiting<Value>(_ interest: Kernel.Event.Interest, _ attempt: () -> Value?) async -> Value? {
+        package func awaiting<Value>(_ interest: Kernel.Event.Interest, _ attempt: () -> Value?) async -> Value? {
             let lent = Kernel.Descriptor(_rawValue: descriptor)
             var value: Value?
             do {
@@ -84,7 +84,7 @@
             return value
         }
 
-        func arrived(into buffer: inout [UInt8]) async -> Int {
+        package func arrived(into buffer: inout [UInt8]) async -> Int {
             await awaiting(.read) {
                 var count = buffer.withUnsafeMutableBytes { unsafe recv(descriptor, $0.baseAddress, $0.count, Int32(MSG_DONTWAIT)) }
                 if count < 0, errno == ECONNRESET {
@@ -94,7 +94,7 @@
             } ?? -1
         }
 
-        func read(until marker: String) async -> String {
+        package func read(until marker: String) async -> String {
             var received: [UInt8] = []
             var buffer = [UInt8](repeating: 0, count: 4096)
             while !String(decoding: received, as: UTF8.self).contains(marker) {
@@ -105,7 +105,7 @@
             return String(decoding: received, as: UTF8.self)
         }
 
-        func drain() async -> Int {
+        package func drain() async -> Int {
             var buffer = [UInt8](repeating: 0, count: 64 * 1024)
             var received = 0
             while true {
@@ -115,7 +115,7 @@
             }
         }
 
-        func ended() async -> Bool {
+        package func ended() async -> Bool {
             var buffer = [UInt8](repeating: 0, count: 4096)
             while true {
                 let count = await arrived(into: &buffer)
@@ -123,25 +123,25 @@
             }
         }
 
-        var isQuiet: Bool {
+        package var isQuiet: Bool {
             var byte: UInt8 = 0
             let count = unsafe recv(descriptor, &byte, 1, Int32(MSG_DONTWAIT | MSG_PEEK))
             return count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)
         }
 
-        func reset() {
+        package func reset() {
             var lingering = linger(l_onoff: 1, l_linger: 0)
             _ = unsafe setsockopt(descriptor, SOL_SOCKET, SO_LINGER, &lingering, socklen_t(MemoryLayout<linger>.size))
             closing(descriptor)
         }
 
-        func close() {
+        package func close() {
             _ = shutdown(descriptor, Int32(SHUT_RDWR))
             closing(descriptor)
         }
     }
 
-    func closing(_ descriptor: Int32) {
+    package func closing(_ descriptor: Int32) {
         #if canImport(Darwin)
             _ = Darwin.close(descriptor)
         #else

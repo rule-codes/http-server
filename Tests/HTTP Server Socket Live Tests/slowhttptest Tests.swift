@@ -1,4 +1,5 @@
 #if Socket && os(Linux)
+    import HTTP_Server_Socket_Test_Support
     import Glibc
     import Process
     import Stream
@@ -12,11 +13,11 @@
         func `a mode of slowhttptest leaves a second client answered and each of its connections closed within the limit`(
             _ mode: Mode
         ) async throws {
-            let server = Process.Spawn.Configuration(executable: try #require(`Signal Tests`.helper(named: "_Slow Test Process")), stdout: .pipe)
+            let server = Process.Spawn.Configuration(executable: try #require(Child.helper(named: "_Slow Test Process")), stdout: .pipe)
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await `Signal Tests`.read(&output, into: &said, until: "\n")
+                try await Child.read(&output, into: &said, until: "\n")
                 let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
                 let attack = Process.Spawn.Configuration(
                     executable: try #require(Self.tool),
@@ -39,11 +40,11 @@
         }
 
         @Test func `the watcher does not take a second client for a connection of the attack that had the same port`() async throws {
-            let server = Process.Spawn.Configuration(executable: try #require(`Signal Tests`.helper(named: "_Slow Test Process")), stdout: .pipe)
+            let server = Process.Spawn.Configuration(executable: try #require(Child.helper(named: "_Slow Test Process")), stdout: .pipe)
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await `Signal Tests`.read(&output, into: &said, until: "\n")
+                try await Child.read(&output, into: &said, until: "\n")
                 let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
                 let first = try #require(Client(port: port))
                 let used = first.local

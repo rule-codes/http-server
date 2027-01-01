@@ -1,4 +1,5 @@
 #if Socket && os(Linux)
+    import HTTP_Server_Socket_Test_Support
     import Glibc
     import Process
     import Stream
@@ -31,7 +32,7 @@
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await `Signal Tests`.read(&output, into: &said, until: "\n")
+                try await Child.read(&output, into: &said, until: "\n")
                 let words = said.split(whereSeparator: { $0 == " " || $0 == "\n" })
                 try #require(words.count == 4)
                 let process = try #require(Int(words[1]))

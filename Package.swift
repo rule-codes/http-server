@@ -292,12 +292,45 @@ let package = Package(
             ],
             path: "Tests/_Serve Test Process"
         ),
+        .target(
+            name: "HTTP Server Socket Test Support",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .target(name: "HTTP Server Socket"),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Socket"])),
+                .product(name: "ISO 9945 Kernel Test Support", package: "iso-9945", condition: .when(traits: ["Socket"])),
+                .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Socket"])),
+                .product(name: "Kernel Event", package: "kernel", condition: .when(traits: ["Socket"])),
+                .product(name: "Stream Test Support", package: "stream", condition: .when(traits: ["Socket"])),
+                .product(name: "Thread Event", package: "thread", condition: .when(traits: ["Socket"])),
+                .product(name: "Thread Event Stream", package: "thread", condition: .when(traits: ["Socket"])),
+            ],
+            path: "Tests/Support"
+        ),
+        .testTarget(
+            name: "HTTP Server Socket Live Tests",
+            dependencies: [
+                .target(name: "HTTP Server"),
+                .target(name: "HTTP Server Socket"),
+                .target(name: "HTTP Server Socket Test Support"),
+                .product(name: "HTTP", package: "http", condition: .when(traits: ["Socket"])),
+                .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Socket"])),
+                .product(name: "IETF RFC 9110", package: "ietf-rfc-9110", condition: .when(traits: ["Socket"])),
+                .product(name: "Byte", package: "byte", condition: .when(traits: ["Socket"])),
+                .product(name: "Process", package: "process", condition: .when(traits: ["Socket"])),
+                .product(name: "Stream", package: "stream", condition: .when(traits: ["Socket"])),
+                .product(name: "Stream Test Support", package: "stream", condition: .when(traits: ["Socket"])),
+                .product(name: "Thread Event Stream", package: "thread", condition: .when(traits: ["Socket"])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
+            ]
+        ),
         .testTarget(
             name: "HTTP Server Socket Tests",
             dependencies: [
                 .product(name: "Thread Event Stream", package: "thread", condition: .when(traits: ["Socket"])),
                 .target(name: "HTTP Server"),
                 .target(name: "HTTP Server Socket"),
+                .target(name: "HTTP Server Socket Test Support"),
                 .product(name: "Async Promise", package: "async"),
                 .product(name: "Async Shutdown", package: "async", condition: .when(traits: ["Socket"])),
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Socket"])),
@@ -311,9 +344,7 @@ let package = Package(
                 .product(name: "IETF RFC 9113", package: "ietf-rfc-9113", condition: .when(traits: ["Socket"])),
                 .product(name: "IO", package: "io", condition: .when(traits: ["Socket"])),
                 .product(name: "Kernel", package: "kernel", condition: .when(traits: ["Socket"])),
-                .product(name: "ISO 9945", package: "iso-9945", condition: .when(traits: ["Socket"])),
                 .product(name: "Kernel Event", package: "kernel", condition: .when(traits: ["Socket"])),
-                .product(name: "Thread Event", package: "thread", condition: .when(traits: ["Socket"])),
                 .product(name: "Ownership", package: "ownership", condition: .when(traits: ["Socket"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Socket"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Socket"])),

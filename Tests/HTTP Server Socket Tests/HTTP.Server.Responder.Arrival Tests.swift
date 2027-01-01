@@ -4,6 +4,7 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
+    import HTTP_Server_Socket_Test_Support
     import Async_Promise
     import Byte
     import Clock_Concurrency

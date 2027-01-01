@@ -6,7 +6,7 @@
     #endif
 
     extension Client {
-        var port: Int {
+        package var port: Int {
             var address = sockaddr_in()
             var length = socklen_t(MemoryLayout<sockaddr_in>.size)
             _ = withUnsafeMutablePointer(to: &address) { pointer in
@@ -15,7 +15,7 @@
             return Int(UInt16(bigEndian: address.sin_port))
         }
 
-        func isLeft() async -> Bool {
+        package func isLeft() async -> Bool {
             var byte = [UInt8](repeating: 0, count: 1)
             let count = await arrived(into: &byte)
             return count <= 0 || byte[0] == 0

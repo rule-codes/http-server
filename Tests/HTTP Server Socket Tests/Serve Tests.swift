@@ -4,6 +4,7 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
+    import HTTP_Server_Socket_Test_Support
     import Async_Promise
     import Byte
     import HTTP
@@ -14,44 +15,6 @@
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
-
-    final class Events: Sendable {
-        // SAFETY: a Mutex, not an actor: it guards only short appends and reads of this record, none across an await; no atomic holds a collection.
-        let kept = Mutex<(events: [HTTP.Server.Event], watchers: [AsyncStream<Void>.Continuation])>(([], []))
-
-        var all: [HTTP.Server.Event] { kept.withLock { $0.events } }
-
-        func log(_ event: HTTP.Server.Event) {
-            let watchers = kept.withLock { kept in
-                kept.events.append(event)
-                return kept.watchers
-            }
-            for watcher in watchers { watcher.yield() }
-        }
-
-        func changes() -> AsyncStream<Void> {
-            let (changes, watcher) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-            kept.withLock { $0.watchers.append(watcher) }
-            watcher.yield()
-            return changes
-        }
-
-        func port() async throws(Unstarted) -> Int {
-            for await _ in changes() {
-                for case .started(_, let port) in all { return port }
-            }
-            throw Unstarted()
-        }
-
-        func holds(_ matches: (HTTP.Server.Event) -> Bool) async -> Bool {
-            for await _ in changes() {
-                if all.contains(where: matches) { return true }
-            }
-            return false
-        }
-
-        struct Unstarted: Swift.Error {}
-    }
 
     func plain(_ text: String) -> IETF.RFC.`9110`.Message.Response<[Byte]> {
         IETF.RFC.`9110`.Message.Response(

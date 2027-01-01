@@ -1,4 +1,5 @@
 #if Socket && !os(Windows)
+    import HTTP_Server_Socket_Test_Support
     import Async_Promise
     import HTTP
     import HTTP_Server

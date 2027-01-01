@@ -1,4 +1,5 @@
 #if Socket && os(Linux)
+    import HTTP_Server_Socket_Test_Support
     import Glibc
     import HTTP
     import HTTP_Server
