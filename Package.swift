@@ -16,6 +16,7 @@ let package = Package(
         .library(name: "HTTP Server Build", targets: ["HTTP Server Build"]),
         .library(name: "HTTP Server Command", targets: ["HTTP Server Command"]),
         .library(name: "HTTP Server Socket", targets: ["HTTP Server Socket"]),
+        .library(name: "HTTP Server Socket Test Support", targets: ["HTTP Server Socket Test Support"]),
         .library(name: "HTTP Server Crawl", targets: ["HTTP Server Crawl"]),
         .library(name: "HTTP Server Folder", targets: ["HTTP Server Folder"]),
     ],
