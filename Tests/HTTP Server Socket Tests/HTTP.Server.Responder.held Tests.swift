@@ -19,7 +19,7 @@
     @Suite struct `HTTP.Server.Responder.held Tests` {
         static let texts = ["kept\r\nX-Other: marked", "kept\nX-Other: marked", "kept\rX-Other: marked", "kept\u{0}X-Other: marked"]
 
-        private func expectRefusal(_ answer: String, _ events: Events) {
+        private func expectRefusal(_ answer: String, _ events: HTTP.Server.Event.Log) {
             #expect(answer.hasPrefix("HTTP/1.1 500"))
             #expect(!answer.contains("marked"))
             #expect(events.all.contains(.unwritable(method: "GET", path: "/")))
@@ -28,7 +28,7 @@
 
         @Test(arguments: texts)
         func `an answer whose field holds CR, LF or NUL becomes a 500 and the connection stays open`(_ text: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -40,7 +40,7 @@
             )
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             defer { socket.close() }
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             expectRefusal(await socket.read(until: "\r\n\r\n"), events)
@@ -50,7 +50,7 @@
 
         @Test(arguments: texts)
         func `an answer whose reason phrase holds CR, LF or NUL becomes a 500`(_ text: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -60,7 +60,7 @@
             )
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             defer { socket.close() }
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             expectRefusal(await socket.read(until: "marked"), events)
@@ -68,7 +68,7 @@
 
         @Test(arguments: texts)
         func `an answer whose trailer holds CR, LF or NUL becomes a 500`(_ text: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -83,7 +83,7 @@
             )
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             defer { socket.close() }
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             expectRefusal(await socket.read(until: "marked"), events)
@@ -91,7 +91,7 @@
 
         @Test(arguments: texts)
         func `a streamed answer whose field holds CR, LF or NUL becomes a 500 without a chunk`(_ text: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -104,7 +104,7 @@
             )
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             defer { socket.close() }
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             expectRefusal(await socket.read(until: "marked"), events)
@@ -112,7 +112,7 @@
 
         @Test(arguments: texts)
         func `a switch whose field holds CR, LF or NUL becomes a 500`(_ text: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -126,7 +126,7 @@
             )
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             defer { socket.close() }
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n")
             expectRefusal(await socket.read(until: "\r\n\r\n"), events)
@@ -197,14 +197,14 @@
 
         private static let get = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
 
-        private static func streaming(_ chunks: AsyncStream<[Byte]>, _ events: Events = Events()) -> HTTP.Server.Responder {
+        private static func streaming(_ chunks: AsyncStream<[Byte]>, _ events: HTTP.Server.Event.Log = HTTP.Server.Event.Log()) -> HTTP.Server.Responder {
             HTTP.Server.Responder(log: events.log, answer: { _ in .streamed(IETF.RFC.`9110`.Message.Response(status: .ok, content: chunks)) })
         }
 
         @Test
         func `a conversation asked to stop during a streamed answer finishes it and closes cleanly`() async throws {
             let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
-            let (events, closes) = (Events(), Closes())
+            let (events, closes) = (HTTP.Server.Event.Log(), Closes())
             var served = Served(by: Self.streaming(chunks, events), counting: closes)
             try await served.send(Self.get)
             _ = try await served.read(until: "\r\n\r\n")
@@ -223,7 +223,7 @@
             let (chunks, _) = AsyncStream<[Byte]>.makeStream()
             let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(Self.streaming(chunks))
             let running = Task { await listener.run(within: .seconds(3_600)) }
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.get)
             #expect(await client.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 200"))
@@ -244,7 +244,7 @@
 
         @Test
         func `a request line past the limit is logged as refused with 414`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var served = Served(by: HTTP.Server.Responder(log: events.log, answer: { _ in plain("hello") }))
             let long = String(repeating: "a", count: 9_000)
             try await served.send("GET /\(long)?token=secret HTTP/1.1\r\n")
@@ -256,7 +256,7 @@
 
         @Test
         func `a cut off answer that reaches nobody names no status`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let clock = Moved()
             let arrived = Async.Gate()
             var responder = HTTP.Server.Responder(
@@ -282,7 +282,7 @@
 
         @Test
         func `a malformed request is logged as refused, and a head that does not end in time is not`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let clock = Moved()
             var responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("hello") })
             responder.clock = clock

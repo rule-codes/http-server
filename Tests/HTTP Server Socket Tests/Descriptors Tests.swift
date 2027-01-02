@@ -76,14 +76,14 @@
                 var responder = HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("here") })
                 responder.clock = clock
                 let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
-                let client = try #require(Client(port: Int(listener.port.value)))
+                let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
                 client.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 var held: [Int32] = []
                 try await Self.exhaustible()
                 while case let next = dup(client.descriptor), next >= 0 { held.append(next) }
                 let running = Task { await listener.run() }
                 await clock.awaits(.milliseconds(10))
-                for descriptor in held { closing(descriptor) }
+                for descriptor in held { HTTP.Server.Client.close(descriptor) }
                 await clock.advance(by: .milliseconds(10))
                 #expect(await client.read(until: "here").hasPrefix("HTTP/1.1 200"))
                 running.cancel()
@@ -94,12 +94,12 @@
         @Test
         func `a listener that waits for a descriptor ends when it is cancelled`() async {
             await #expect(processExitsWith: .success) {
-                let events = Events()
+                let events = HTTP.Server.Event.Log()
                 let clock = Moved()
                 var responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("never") })
                 responder.clock = clock
                 let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
-                let client = try #require(Client(port: Int(listener.port.value)))
+                let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
                 try await Self.exhaustible()
                 while dup(client.descriptor) >= 0 {}
                 let running = Task { await listener.run() }
@@ -113,7 +113,7 @@
         @Test
         func `the standard log is silent where standard error is closed`() async {
             await #expect(processExitsWith: .success) {
-                closing(2)
+                HTTP.Server.Client.close(2)
                 HTTP.Server.Responder.stderr(.stopped)
             }
         }
@@ -122,7 +122,7 @@
 
         static func lowest() -> Int32 {
             let descriptor = dup(0)
-            closing(descriptor)
+            HTTP.Server.Client.close(descriptor)
             return descriptor
         }
 

@@ -4,8 +4,10 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
+    import HTTP
+    import HTTP_Server
 
-    extension Client {
+    extension HTTP.Server.Client {
         package var port: Int {
             var address = sockaddr_in()
             var length = socklen_t(MemoryLayout<sockaddr_in>.size)

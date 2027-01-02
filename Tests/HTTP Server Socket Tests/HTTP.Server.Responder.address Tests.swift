@@ -38,7 +38,7 @@
 
         @Test
         func `work beside a server is cancelled and awaited when the server is told to stop`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let ended = Async.Gate()
             let responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") })
             let host = try IETF.RFC.`3986`.URI.Host("127.0.0.1")
@@ -66,7 +66,7 @@
             await #expect(processExitsWith: .success) {
                 let listener = try await Socket.Listener(on: .ipv4(.loopback(port: 0)), io: .platform())
                 let port = try #require(`HTTP.Server.Responder Tests`.port(try listener.address))
-                let client = try #require(Client(port: port))
+                let client = try #require(HTTP.Server.Client(port: port))
                 let accepted = try await listener.accept()
                 client.reset()
                 let below = HTTP.Server.Responder.Below(accepted.connection, ())

@@ -36,7 +36,7 @@
         func `a connection whose addresses cannot be read is served without them`() async throws {
             let listener = try await Socket.Listener(on: .ipv4(.loopback(port: 0)), io: .platform())
             let port = try #require(`HTTP.Server.Responder Tests`.port(try listener.address))
-            let client = try #require(Client(port: port))
+            let client = try #require(HTTP.Server.Client(port: port))
             defer { client.close() }
             let accepted = try await listener.accept(io: Self.namingNothing())
             let facts = HTTP.Server.Responder.Below(accepted.connection, ()).facts(try IETF.RFC.`9110`.Version(major: 1, minor: 1))

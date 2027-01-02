@@ -20,7 +20,7 @@
     import Standard_Library_Extensions_Test_Support
     import Testing
 
-    extension Client {
+    extension HTTP.Server.Client {
         func push(_ bytes: [UInt8]) async -> Int {
             var sent = 0
             while sent < bytes.count {
@@ -50,12 +50,12 @@
     @Suite(.hang, .bug("https://github.com/rule-codes/Issues/issues/435")) struct `HTTP.Server.Responder.Arrival Tests` {
         typealias Request = IETF.RFC.`9110`.Message.Request<HTTP.Server.Body>
 
-        static func push(_ bytes: [UInt8], from client: Client, untilStalledFor window: Duration) async -> Int {
+        static func push(_ bytes: [UInt8], from client: HTTP.Server.Client, untilStalledFor window: Duration) async -> Int {
             var sent = 0
             let clock = ContinuousClock()
             var moved = clock.now
             while sent < bytes.count, clock.now - moved < window {
-                let count = bytes[sent...].withUnsafeBytes { unsafe Client.offer(client.descriptor, $0) }
+                let count = bytes[sent...].withUnsafeBytes { unsafe HTTP.Server.Client.offer(client.descriptor, $0) }
                 if count > 0 {
                     sent += count
                     moved = clock.now
@@ -70,16 +70,16 @@
         static func serving<Value>(
             limit: Int = 1 << 20,
             deadline: Duration = .seconds(30),
-            events: Events = Events(),
+            events: HTTP.Server.Event.Log = HTTP.Server.Event.Log(),
             clock: Moved? = nil,
             _ answer: @escaping @Sendable (Request) async -> HTTP.Server.Answer,
-            to use: (Client) async throws -> Value
+            to use: (HTTP.Server.Client) async throws -> Value
         ) async throws -> Value {
             var responder = HTTP.Server.Responder(limit: { _ in limit }, deadline: deadline, log: events.log, arriving: answer)
             if let clock { responder.clock = clock }
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let client = try #require(Client(port: try await events.port()))
+            let client = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { client.close() }
             return try await use(client)
         }
@@ -190,7 +190,7 @@
             // SAFETY: the function writes it once and the test reads it after; the lock is held for one step.
             let failure = Mutex<HTTP.Server.Body.Error?>(nil)
             let failed = Async.Gate()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let answer: @Sendable (Request) async -> HTTP.Server.Answer = { request in
                 do throws(HTTP.Server.Body.Error) {
                     if let body = request.content { for try await _ in body {} }
@@ -236,7 +236,7 @@
             "Transfer-Encoding: chunked\r\n\r\n3\r\nhel\r\n3\r\nlo!\r\n0\r\n\r\n",
         ])
         func `a body past the limit gets 413 whatever the function answers, and the next request is served`(body: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             try await Self.serving(limit: 5, events: events, Self.collected) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\n\(body)")
                 let refused = await client.read(until: "\r\n\r\n")
@@ -387,11 +387,11 @@
 
         @Test
         func `the whole-body form tells a client that waits to continue`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in plain("whole \((request.content ?? []).count).") })
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let client = try #require(Client(port: try await events.port()))
+            let client = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { client.close() }
             client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n")
             #expect(await client.read(until: "\r\n\r\n") == "HTTP/1.1 100 Continue\r\n\r\n")
@@ -401,7 +401,7 @@
 
         @Test
         func `the time limit cuts off a function that waits for a slow sender`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             try await Self.serving(deadline: .milliseconds(200), events: events, Self.collected) { client in
                 client.send("POST /a HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhe")
                 let answer = await client.read(until: "\r\n\r\n")
@@ -571,7 +571,7 @@
 
         @Test
         func `a connection cut in the middle of a body breaks it and gets no answer`() async throws {
-            let (events, closes) = (Events(), Closes())
+            let (events, closes) = (HTTP.Server.Event.Log(), Closes())
             let told = Async.Promise<[Piece]>()
             let responder = HTTP.Server.Responder(
                 log: events.log,
@@ -593,7 +593,7 @@
         @Test
         func `a client that is told to continue and no longer reads breaks its body, and the connection ends`() async throws {
             let (arrived, release) = (Async.Gate(), Async.Gate())
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let told = Async.Promise<[Piece]>()
             var responder = HTTP.Server.Responder(
                 log: events.log,

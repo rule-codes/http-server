@@ -40,12 +40,12 @@
 
         static func asked(_ line: String, _ fields: String = "", host: String = "rule.codes") async throws -> String {
             let site = try site()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { request in site.answer(request) })
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
             let port = try await events.port()
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send("\(line) HTTP/1.1\r\nHost: \(host)\r\n\(fields)Connection: close\r\n\r\n")
             let answer = await socket.read(until: "\u{0}")
             socket.close()
@@ -161,7 +161,7 @@
                     let name = Array(root.utf8CString.dropLast()) + [CChar(bitPattern: 0x2F), CChar(bitPattern: 0xFF), 0]
                     let descriptor = unsafe creat(name, 0o600)
                     try #require(descriptor >= 0)
-                    closing(descriptor)
+                    HTTP.Server.Client.close(descriptor)
                     return try HTTP.Server.Assets(folder: directory.path).assets.keys.map(\.description)
                 }
                 #expect(paths == ["/a.txt"])

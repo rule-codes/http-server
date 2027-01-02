@@ -1,6 +1,8 @@
 #if Socket && os(Linux)
     import HTTP_Server_Socket_Test_Support
     import Glibc
+    import HTTP
+    import HTTP_Server
     import Process
     import Stream
     import Stream_Test_Support
@@ -32,7 +34,7 @@
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await Child.read(&output, into: &said, until: "\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "\n")
                 let words = said.split(whereSeparator: { $0 == " " || $0 == "\n" })
                 try #require(words.count == 4)
                 let process = try #require(Int(words[1]))
@@ -42,10 +44,10 @@
                 warm.close()
                 let before = try #require(Self.resident(of: process))
 
-                var idle: [Client] = []
+                var idle: [HTTP.Server.Client] = []
                 defer { for client in idle { client.close() } }
                 for _ in 0..<Self.connections {
-                    let client = try #require(Client(port: port))
+                    let client = try #require(HTTP.Server.Client(port: port))
                     idle.append(client)
                     client.send(Self.request)
                 }
@@ -71,8 +73,8 @@
     extension `Idle Connections Tests` {
         static let request = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
 
-        static func answered(port: Int) async -> Client? {
-            guard let client = Client(port: port) else { return nil }
+        static func answered(port: Int) async -> HTTP.Server.Client? {
+            guard let client = HTTP.Server.Client(port: port) else { return nil }
             client.send(request)
             guard await client.read(until: "here").hasPrefix("HTTP/1.1 200") else {
                 client.close()

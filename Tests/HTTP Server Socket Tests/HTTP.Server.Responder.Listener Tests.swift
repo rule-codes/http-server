@@ -17,7 +17,7 @@
             try await responder.bind(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: port)
         }
 
-        static func held(_ arrived: Async.Gate, until release: Async.Gate, on clock: Moved, _ events: Events) -> HTTP.Server.Responder {
+        static func held(_ arrived: Async.Gate, until release: Async.Gate, on clock: Moved, _ events: HTTP.Server.Event.Log) -> HTTP.Server.Responder {
             var responder = HTTP.Server.Responder(
                 log: events.log,
                 answer: { _ in
@@ -31,7 +31,7 @@
             return responder
         }
 
-        static func endless(_ arrived: Async.Gate, on clock: Moved, _ events: Events) -> HTTP.Server.Responder {
+        static func endless(_ arrived: Async.Gate, on clock: Moved, _ events: HTTP.Server.Event.Log) -> HTTP.Server.Responder {
             var responder = HTTP.Server.Responder(
                 log: events.log,
                 answer: { _ in
@@ -47,11 +47,11 @@
 
         @Test
         func `a bound listener knows its port before it runs, and answers who came before`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let listener = try await Self.bound(HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") }))
             #expect(listener.port != 0)
             #expect(`HTTP.Server.Responder Tests`.port(listener.address) == Int(listener.port.value))
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             #expect(events.all.isEmpty)
@@ -76,7 +76,7 @@
             let listener = try await Self.bound(responder)
             let running = Task { await listener.run() }
             defer { running.cancel() }
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             let facts = await told.value()
@@ -86,9 +86,9 @@
 
         @Test
         func `a listener that is closed instead of run leaves who came before, and does not run`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let listener = try await Self.bound(HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") }))
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             await listener.close()
@@ -99,7 +99,7 @@
 
         @Test
         func `a listener runs once`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let listener = try await Self.bound(HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") }))
             let running = Task { await listener.run() }
             running.cancel()
@@ -111,7 +111,7 @@
         @Test
         func `one request to stop ends two servers, and a running answer without a time takes as long as it needs`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (arrived, release) = (Async.Gate(), Async.Gate())
             let held = try await Self.bound(Self.held(arrived, until: release, on: clock, events))
             let other = try await Self.bound(HTTP.Server.Responder(log: { _ in }, answer: { _ in plain("other") }))
@@ -123,11 +123,11 @@
                     _ = await (first, second)
                 }
             }
-            let idle = try #require(Client(port: Int(other.port.value)))
+            let idle = try #require(HTTP.Server.Client(port: Int(other.port.value)))
             defer { idle.close() }
             idle.send(Self.request)
             _ = await idle.read(until: "other")
-            let client = try #require(Client(port: Int(held.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(held.port.value)))
             defer { client.close() }
             client.send(Self.request)
             await arrived.wait()
@@ -141,19 +141,19 @@
             #expect(answer.hasPrefix("HTTP/1.1 200"))
             #expect(answer.hasSuffix("whole answer"))
             #expect(answer.lowercased().contains("connection: close"))
-            #expect(Client(port: Int(held.port.value)) == nil)
+            #expect(HTTP.Server.Client(port: Int(held.port.value)) == nil)
             #expect(events.all.last == .stopped)
         }
 
         @Test
         func `a stop cuts what still runs when its time is over`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let arrived = Async.Gate()
             let listener = try await Self.bound(Self.endless(arrived, on: clock, events))
             let shutdown = Async.Shutdown()
             let running = Task { await shutdown.scope { await listener.run(within: .seconds(10)) } }
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             await arrived.wait()
@@ -171,7 +171,7 @@
         @Test
         func `a streamed answer goes on after a request to stop, and ends within its time`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (chunks, feed) = AsyncStream<[Byte]>.makeStream()
             var responder = HTTP.Server.Responder(
                 log: events.log,
@@ -181,7 +181,7 @@
             let listener = try await Self.bound(responder)
             let shutdown = Async.Shutdown()
             let running = Task { await shutdown.scope { await listener.run(within: .seconds(10)) } }
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             feed.yield([Byte](utf8: "one"))
@@ -198,14 +198,14 @@
         @Test
         func `an answer without a time limit is never cut`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (arrived, release) = (Async.Gate(), Async.Gate())
             let responder = Self.held(arrived, until: release, on: clock, events)
             #expect(responder.deadline == nil)
             let listener = try await Self.bound(responder)
             let running = Task { await listener.run() }
             defer { running.cancel() }
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             await arrived.wait()
@@ -218,13 +218,13 @@
         @Test
         func `a server that is full ends when it is stopped, once its answer is whole`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (arrived, release) = (Async.Gate(), Async.Gate())
             var responder = Self.held(arrived, until: release, on: clock, events)
             responder.limits.connections = 1
             let listener = try await Self.bound(responder)
             let running = Task { await listener.run(within: nil) }
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             client.send(Self.request)
             await arrived.wait()

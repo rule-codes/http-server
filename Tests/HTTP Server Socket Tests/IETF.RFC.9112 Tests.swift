@@ -19,7 +19,7 @@
         }
 
         private static func answers(to exchange: Exchange) async throws -> [Exchange.Answer] {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let clock = Moved()
             var responder =
                 exchange.isRead
@@ -34,7 +34,7 @@
             responder.limits.rate = HTTP.Server.Responder.Limits.Rate(grace: .seconds(3_600))
             let (server, port) = try await started(responder, events)
             defer { server.cancel() }
-            let client = try #require(Client(port: port))
+            let client = try #require(HTTP.Server.Client(port: port))
             defer { client.close() }
             if exchange.end == .silence {
                 await clock.awaits(60)

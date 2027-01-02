@@ -16,13 +16,13 @@
             `HTTP.Server.Responder.Multiplex Tests`.field(name, value)
         }
 
-        static func responder(_ events: Events, isStreamed: Bool, _ answer: @escaping @Sendable () -> Whole) -> HTTP.Server.Responder {
+        static func responder(_ events: HTTP.Server.Event.Log, isStreamed: Bool, _ answer: @escaping @Sendable () -> Whole) -> HTTP.Server.Responder {
             HTTP.Server.Responder(
                 log: events.log,
                 answer: { _ in
                     let whole = answer()
                     guard isStreamed else { return .whole(whole) }
-                    let chunks = whole.content.map { `HTTP.Server.Answer.Chunks Tests`.source([String(decoding: $0.map(\.bitPattern), as: UTF8.self)]) }
+                    let chunks = whole.content.map { `HTTP.Server.Answer.Chunks Tests`.source([String(decoding: $0, as: UTF8.self)]) }
                     return .streamed(.init(status: whole.status, headers: whole.headers, content: chunks, trailers: whole.trailers))
                 }
             )
@@ -38,7 +38,7 @@
             [false, true]
         )
         func `an answer that HTTP2 cannot carry becomes 500, whole or streamed`(answer: Whole, isStreamed: Bool) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var client = try Multiplexed(by: Self.responder(events, isStreamed: isStreamed) { answer })
             let id = try await client.ask("/")
             let answered = try await client.answer(on: id)
@@ -50,7 +50,7 @@
 
         @Test(arguments: [("Transfer-Encoding", "gzip, chunked"), ("Content-Length", "5")])
         func `a whole answer in another transfer coding or of another length than stated becomes 500`(name: String, value: String) async throws {
-            let responder = Self.responder(Events(), isStreamed: false) { Whole(status: .ok, headers: [Self.field(name, value)], content: [Byte](utf8: "here")) }
+            let responder = Self.responder(HTTP.Server.Event.Log(), isStreamed: false) { Whole(status: .ok, headers: [Self.field(name, value)], content: [Byte](utf8: "here")) }
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("/")
             #expect(try await client.answer(on: id).status == "500")
@@ -59,7 +59,7 @@
 
         @Test
         func `a streamed answer to HEAD is its head alone`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = Self.responder(events, isStreamed: true) { Whole(status: .ok, headers: [Self.field("Content-Length", "4")], content: [Byte](utf8: "here")) }
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("HEAD", "/")
@@ -75,7 +75,7 @@
 
         @Test
         func `an answer that opens a tunnel states no length and has no content`() async throws {
-            var client = try Multiplexed(by: Self.responder(Events(), isStreamed: false) { plain("here") })
+            var client = try Multiplexed(by: Self.responder(HTTP.Server.Event.Log(), isStreamed: false) { plain("here") })
             let id = try await client.ask([(":method", "CONNECT"), (":authority", "example.com:443")])
             let answer = try await client.answer(on: id)
             #expect(answer.heads == [[":status": "200", "content-type": "text/plain"]])
@@ -85,7 +85,7 @@
 
         @Test(arguments: HTTP2.Source.allCases)
         func `a source that goes on, ends or fails after its reader has gone is dropped without a word`(source: HTTP2.Source) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let dropped = Async.Gate()
             let responder = HTTP.Server.Responder(
                 log: events.log,
@@ -108,7 +108,7 @@
 
         @Test
         func `an answer whose reader leaves while it waits for a window is dropped without a word`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var settings = HTTP2.Settings()
             settings.initialWindowSize = 0
             var client = try Multiplexed(by: Self.responder(events, isStreamed: false) { plain("here") }, settings: settings)

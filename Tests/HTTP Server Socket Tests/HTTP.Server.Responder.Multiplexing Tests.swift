@@ -19,7 +19,7 @@
             return responder
         }
 
-        static func waiting(_ arrived: Async.Gate, until release: Async.Gate, on clock: Moved? = nil, _ events: Events = Events()) -> HTTP.Server.Responder {
+        static func waiting(_ arrived: Async.Gate, until release: Async.Gate, on clock: Moved? = nil, _ events: HTTP.Server.Event.Log = HTTP.Server.Event.Log()) -> HTTP.Server.Responder {
             var responder = HTTP.Server.Responder(
                 log: events.log,
                 answer: { _ in
@@ -100,7 +100,7 @@
         @Test
         func `a fault of the connection ends it and its streams, and the log says so`() async throws {
             let (arrived, release) = (Async.Gate(), Async.Gate())
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var client = try Multiplexed(by: Self.waiting(arrived, until: release, events))
             _ = try await client.ask("/")
             await arrived.wait()
@@ -140,7 +140,7 @@
         @Test
         func `a stream that still runs when the stated time is over is cancelled`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (arrived, cancelled) = (Async.Gate(), Async.Gate())
             var responder = HTTP.Server.Responder(
                 log: events.log,
@@ -155,7 +155,7 @@
             responder.clock = clock
             responder.multiplexing.preface = .accepted
             let listener = try await `HTTP.Server.Responder.Listener Tests`.bound(responder)
-            let client = try #require(Client(port: Int(listener.port.value)))
+            let client = try #require(HTTP.Server.Client(port: Int(listener.port.value)))
             defer { client.close() }
             var engine = try HTTP2.Connection(role: .client)
             _ = try engine.open([(":method", "GET"), (":scheme", "http"), (":authority", "localhost"), (":path", "/")].map { .init(HTTP2.Field(name: $0.0, value: $0.1)) }, end: .ended)
@@ -364,7 +364,7 @@
         @Test(arguments: [false, true])
         func `an answer whose reader opens no window is reset after its time, and the connection goes on`(isStreamed: Bool) async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var responder = HTTP.Server.Responder(
                 log: events.log,
                 answer: { request in
@@ -423,7 +423,7 @@
 
         @Test
         func `settings that HTTP2 does not allow end each connection at once, and the log says so`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var responder = HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") })
             responder.multiplexing.settings.initialWindowSize = .max
             let client = try Multiplexed(by: responder)
@@ -464,7 +464,7 @@
 
         @Test
         func `each request that must be refused is logged once`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var client = try Multiplexed(by: HTTP.Server.Responder(log: events.log, answer: { _ in plain("here") }))
             for count in 1...2 {
                 let id = try await client.ask("/", [("connection", "close")])
@@ -478,7 +478,7 @@
         @Test
         func `an answer that takes longer than its deadline becomes 503`() async throws {
             let clock = Moved()
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var responder = HTTP.Server.Responder(
                 deadline: .seconds(10),
                 log: events.log,

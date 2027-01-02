@@ -1,6 +1,8 @@
 #if Socket && os(Linux)
     import HTTP_Server_Socket_Test_Support
     import Glibc
+    import HTTP
+    import HTTP_Server
     import Process
     import Stream
     import Stream_Test_Support
@@ -13,11 +15,11 @@
         func `a mode of slowhttptest leaves a second client answered and each of its connections closed within the limit`(
             _ mode: Mode
         ) async throws {
-            let server = Process.Spawn.Configuration(executable: try #require(Child.helper(named: "_Slow Test Process")), stdout: .pipe)
+            let server = Process.Spawn.Configuration(executable: try #require(HTTP.Server.Child.helper(named: "_Slow Test Process")), stdout: .pipe)
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await Child.read(&output, into: &said, until: "\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "\n")
                 let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
                 let attack = Process.Spawn.Configuration(
                     executable: try #require(Self.tool),
@@ -40,18 +42,18 @@
         }
 
         @Test func `the watcher does not take a second client for a connection of the attack that had the same port`() async throws {
-            let server = Process.Spawn.Configuration(executable: try #require(Child.helper(named: "_Slow Test Process")), stdout: .pipe)
+            let server = Process.Spawn.Configuration(executable: try #require(HTTP.Server.Child.helper(named: "_Slow Test Process")), stdout: .pipe)
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await Child.read(&output, into: &said, until: "\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "\n")
                 let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
-                let first = try #require(Client(port: port))
+                let first = try #require(HTTP.Server.Client(port: port))
                 let used = first.local
                 first.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                 #expect(await first.ended())
                 first.close()
-                let second = try #require(Client(port: port, from: (Self.second, used)))
+                let second = try #require(HTTP.Server.Client(port: port, from: (Self.second, used)))
                 second.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 #expect(await second.read(until: "here").hasPrefix("HTTP/1.1 200"))
                 #expect(Self.sockets(port: port)[used] == false)
@@ -85,7 +87,7 @@
                 }
                 for peer in seen.keys { seen[peer]?.isOpen = table[peer] == true }
                 if now >= asked {
-                    let second = try #require(Client(port: port, from: (Self.second, 0)))
+                    let second = try #require(HTTP.Server.Client(port: port, from: (Self.second, 0)))
                     second.send("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                     let answer = await second.read(until: "here")
                     second.close()

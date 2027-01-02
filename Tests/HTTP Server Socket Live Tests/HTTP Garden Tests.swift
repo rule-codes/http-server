@@ -14,7 +14,7 @@
             let trophies = try #require(Garden.contents(of: path + "/TROPHIES.md"))
             let inputs = Garden.inputs(in: trophies)
             #expect(inputs.count == 72)
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(log: { events.log($0) }, answer: { Garden.answer($0) })
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
@@ -66,7 +66,7 @@
         }
 
         static func exchange(_ payload: [UInt8], port: Int) async -> [Garden.Outcome]? {
-            guard let client = Client(port: port) else { return nil }
+            guard let client = HTTP.Server.Client(port: port) else { return nil }
             defer { client.close() }
             var sent = 0
             while sent < payload.count {

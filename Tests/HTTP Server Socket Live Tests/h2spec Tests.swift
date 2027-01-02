@@ -1,6 +1,8 @@
 #if Socket && os(Linux)
     import HTTP_Server_Socket_Test_Support
     import Glibc
+    import HTTP
+    import HTTP_Server
     import Process
     import Stream
     import Stream_Test_Support
@@ -17,14 +19,14 @@
         @Test
         func `h2spec finds only what a port that also speaks HTTP1 answers itself, and the priorities that RFC 9113 dropped`() async throws {
             let server = Process.Spawn.Configuration(
-                executable: try #require(Child.helper(named: "_Serve Test Process")),
+                executable: try #require(HTTP.Server.Child.helper(named: "_Serve Test Process")),
                 arguments: ["multiplex"],
                 stdout: .pipe
             )
             _ = try await Process.Spawn.running(server) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await Child.read(&output, into: &said, until: "\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "\n")
                 let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
                 let tool = Process.Spawn.Configuration(
                     executable: try #require(unsafe getenv("H2SPEC").map { unsafe String(cString: $0) }),
@@ -34,7 +36,7 @@
                 var found = ""
                 _ = try await Process.Spawn.running(tool) { tool throws in
                     var output = tool.output.take()!
-                    try await Child.read(&output, into: &found, until: " failed\n")
+                    try await HTTP.Server.Child.read(&output, into: &found, until: " failed\n")
                     try await tool.exited()
                     await output.close()
                 }

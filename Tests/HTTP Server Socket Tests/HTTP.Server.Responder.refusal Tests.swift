@@ -26,7 +26,7 @@
     ]
 
     private func received(from port: Int, sending request: String, closingWrite: Bool = false) async -> (answer: String, ended: Bool) {
-        guard let socket = Client(port: port) else { return ("", false) }
+        guard let socket = HTTP.Server.Client(port: port) else { return ("", false) }
         defer { socket.close() }
         socket.send(request)
         if closingWrite { socket.finish() }
@@ -37,7 +37,7 @@
     @Suite(.hang) struct `HTTP.Server.Responder.refusal Tests` {
         @Test(arguments: refused)
         func `a request that the protocol does not allow gets an empty answer with its status and the end of the connection`(request: String, status: Int) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let reached = Async.Gate()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
@@ -61,7 +61,7 @@
 
         @Test
         func `an answer that reads an arriving body gives way to 400 when the body is broken`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -88,7 +88,7 @@
             ]
         )
         func `a request that the protocol allows reaches the answer`(request: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -96,7 +96,7 @@
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send(request)
             let answer = await socket.read(until: "]")
@@ -112,7 +112,7 @@
             ]
         )
         func `a streamed answer carries no transfer coding where the protocol forbids one`(request: String, status: Int) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
             continuation.yield([Byte](utf8: "data"))
             continuation.finish()
@@ -123,7 +123,7 @@
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send(request)
             let answer = await socket.read(until: "\u{0}")
@@ -139,7 +139,7 @@
             ]
         )
         func `a whole answer to HTTP 1.0 carries no transfer coding`(request: String, coding: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -153,7 +153,7 @@
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send(request)
             let answer = await socket.read(until: "data")
@@ -163,7 +163,7 @@
 
         @Test
         func `an answer whose last coding is not chunked closes the connection`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -177,7 +177,7 @@
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             let answer = await socket.read(until: "data")

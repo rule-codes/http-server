@@ -27,19 +27,19 @@
         static func answered(
             _ request: String,
             until marker: String,
-            _ events: Events = Events(),
+            _ events: HTTP.Server.Event.Log = HTTP.Server.Event.Log(),
             _ answer: @escaping @Sendable () -> IETF.RFC.`9110`.Message.Response<HTTP.Server.Answer.Chunks>
         ) async throws -> String {
             let responder = HTTP.Server.Responder(limit: { _ in 64 }, log: events.log, answer: { _ in .streamed(answer()) })
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send(request)
             return await socket.read(until: marker)
         }
 
-        static func isCut(_ events: Events) -> Bool {
+        static func isCut(_ events: HTTP.Server.Event.Log) -> Bool {
             events.all.contains { if case .cut = $0 { true } else { false } }
         }
 
@@ -49,7 +49,7 @@
 
         @Test
         func `a source that fails closes the connection without the last chunk`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", until: "\u{0}", events) {
                 IETF.RFC.`9110`.Message.Response(status: .ok, content: Self.source(["one"], failing: true))
             }
@@ -69,7 +69,7 @@
 
         @Test(arguments: [("7", "onetwo"), ("4", "one")])
         func `a source that gives other than its stated length is cut and logged`(stated: String, sent: String) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let answer = try await Self.answered("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", until: "\u{0}", events) {
                 IETF.RFC.`9110`.Message.Response(status: .ok, headers: [Self.field("Content-Length", stated)], content: Self.source(["one", "two"]))
             }
@@ -100,7 +100,7 @@
 
         @Test
         func `the connection carries another request after a streamed answer of knowable length`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -112,7 +112,7 @@
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send("GET /coded HTTP/1.1\r\nHost: localhost\r\n\r\n")
             let first = await socket.read(until: "0\r\n\r\n")
@@ -131,7 +131,7 @@
 
         @Test
         func `an HTTP 1.0 reader that asked to stay open stays open after a stated length`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(
                 limit: { _ in 64 },
                 log: events.log,
@@ -139,7 +139,7 @@
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             defer { socket.close() }
             socket.send("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n")
             let first = await socket.read(until: "\r\n\r\none")
@@ -183,7 +183,7 @@
 
         @Test(.bug("https://github.com/rule-codes/Issues/issues/435"))
         func `the source waits for a slow reader and ends when the reader goes away`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let ended = Async.Gate()
             let (given, counted) = AsyncStream<Void>.makeStream()
             let responder = HTTP.Server.Responder(
@@ -200,7 +200,7 @@
                 }
             )
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
-            let socket = try #require(Client(port: try await events.port()))
+            let socket = try #require(HTTP.Server.Client(port: try await events.port()))
             socket.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             try await Task.sleep(for: .milliseconds(300))
             socket.close()
@@ -215,7 +215,7 @@
         @Test(.hang)
         func `an answer that is a response or a stream goes out as what it is, a stream before it ends`() async throws {
             typealias Response = IETF.RFC.`9110`.Message.Response
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (ended, ending) = AsyncStream<Never>.makeStream()
             let (chunks, continuation) = AsyncStream<[Byte]>.makeStream()
             continuation.onTermination = { _ in ending.finish() }
@@ -233,12 +233,12 @@
             let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
             defer { server.cancel() }
             let port = try await events.port()
-            let posting = try #require(Client(port: port))
+            let posting = try #require(HTTP.Server.Client(port: port))
             posting.send("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
             let whole = await posting.read(until: "whole").lowercased()
             posting.close()
             #expect(whole.hasPrefix("http/1.1 201") && whole.contains("content-length: 5"))
-            let reading = try #require(Client(port: port))
+            let reading = try #require(HTTP.Server.Client(port: port))
             reading.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             continuation.yield([Byte](utf8: "one"))
             let first = await reading.read(until: "one").lowercased()

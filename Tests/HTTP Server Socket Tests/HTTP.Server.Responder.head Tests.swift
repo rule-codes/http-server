@@ -31,7 +31,7 @@
             return HTTP.Server.Answer.Chunks(chunks)
         }
 
-        static func streaming(_ events: Events = Events(), _ first: @escaping @Sendable () -> Streamed) -> HTTP.Server.Responder {
+        static func streaming(_ events: HTTP.Server.Event.Log = HTTP.Server.Event.Log(), _ first: @escaping @Sendable () -> Streamed) -> HTTP.Server.Responder {
             HTTP.Server.Responder(
                 log: events.log,
                 arriving: { request in request.target.reference == "/next" ? .whole(plain("next.")) : .streamed(first()) }
@@ -40,7 +40,7 @@
 
         static func parroting(
             limit: Int = 64,
-            _ events: Events = Events(),
+            _ events: HTTP.Server.Event.Log = HTTP.Server.Event.Log(),
             waiting: Async.Gate? = nil,
             arrived: Async.Gate = Async.Gate()
         ) -> HTTP.Server.Responder {
@@ -90,7 +90,7 @@
         @Test
         func `a switch for a client that no longer reads ends the connection and is not logged as answered`() async throws {
             let (arrived, release) = (Async.Gate(), Async.Gate())
-            let (events, closes) = (Events(), Closes())
+            let (events, closes) = (HTTP.Server.Event.Log(), Closes())
             var served = Served(by: Self.parroting(events, waiting: release, arrived: arrived), counting: closes)
             try await served.send(HTTP_Server_Socket_Tests::upgrade)
             await arrived.wait()
@@ -116,7 +116,7 @@
         @Test
         func `a chunk that is not taken within the time of a write cuts the answer`() async throws {
             let clock = Moved()
-            let (events, closes) = (Events(), Closes())
+            let (events, closes) = (HTTP.Server.Event.Log(), Closes())
             var responder = Self.streaming(events) {
                 Streamed(status: .ok, content: Self.chunks([String(repeating: "a", count: 4_096)]))
             }
@@ -203,7 +203,7 @@
 
         @Test
         func `a computed trailer that holds a line break cuts the answer`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var served = Served(
                 by: Self.streaming(events) {
                     Streamed(status: .ok, content: HTTP.Server.Answer.Chunks(Self.chunks(["one"]), trailers: { [Self.broken] }))
@@ -219,7 +219,7 @@
 
         @Test
         func `a streamed answer whose own trailer holds a line break becomes a 500 without a chunk`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var served = Served(by: Self.streaming(events) { Streamed(status: .ok, content: Self.chunks(["one"]), trailers: [Self.broken]) })
             try await served.send(Self.get)
             #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 500"))

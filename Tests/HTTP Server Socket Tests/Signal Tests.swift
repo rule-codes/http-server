@@ -6,6 +6,8 @@
     #endif
     import HTTP_Server_Socket_Test_Support
     import Byte
+    import HTTP
+    import HTTP_Server
     import Process
     import Stream
     import Stream_Test_Support
@@ -17,24 +19,24 @@
         func `a server that gets SIGTERM or SIGINT, once or twice, answers the open exchange and exits with 0`(
             _ signal: ISO.`9945`.Kernel.Signal.Number
         ) async throws {
-            let configuration = Process.Spawn.Configuration(executable: try #require(Child.helper(named: "_Serve Test Process")), stdout: .pipe)
+            let configuration = Process.Spawn.Configuration(executable: try #require(HTTP.Server.Child.helper(named: "_Serve Test Process")), stdout: .pipe)
             let finished = try await Process.Spawn.running(configuration) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await Child.read(&output, into: &said, until: "\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "\n")
                 let port = try #require(said.split(separator: "\n").first.flatMap { Int($0.dropFirst("port ".count)) })
-                let socket = try #require(Client(port: port))
+                let socket = try #require(HTTP.Server.Client(port: port))
                 socket.send("GET /open HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                try await Child.read(&output, into: &said, until: "open\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "open\n")
                 try child.control.signal(signal)
-                try await Child.read(&output, into: &said, until: "told\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "told\n")
                 try child.control.signal(signal)
                 let answer = await socket.read(until: "whole answer")
                 #expect(answer.hasPrefix("HTTP/1.1 200"))
                 #expect(answer.hasSuffix("whole answer"))
                 #expect(await socket.ended())
                 socket.close()
-                try await Child.read(&output, into: &said, until: "stopped\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "stopped\n")
                 #expect(said == "port \(port)\nopen\ntold\nstopped\n")
                 try await child.exited()
                 await output.close()
@@ -44,11 +46,11 @@
 
         @Test
         func `a listener leaves the signals of its process alone`() async throws {
-            let configuration = Process.Spawn.Configuration(executable: try #require(Child.helper(named: "_Serve Test Process")), arguments: ["run"], stdout: .pipe)
+            let configuration = Process.Spawn.Configuration(executable: try #require(HTTP.Server.Child.helper(named: "_Serve Test Process")), arguments: ["run"], stdout: .pipe)
             let finished = try await Process.Spawn.running(configuration) { child throws in
                 var output = child.output.take()!
                 var said = ""
-                try await Child.read(&output, into: &said, until: "\n")
+                try await HTTP.Server.Child.read(&output, into: &said, until: "\n")
                 #expect(said.hasPrefix("port "))
                 try child.control.signal(.terminate)
                 try await child.exited()

@@ -27,7 +27,7 @@
             HTTP.Server.Responder(log: { _ in }, arrivingSwitching: { _, facts in .answer(.whole(plain(Certificate.line(facts)))) }),
         ]
 
-        static func parroting(_ events: Events = Events()) -> HTTP.Server.Responder {
+        static func parroting(_ events: HTTP.Server.Event.Log = HTTP.Server.Event.Log()) -> HTTP.Server.Responder {
             HTTP.Server.Responder(
                 log: events.log,
                 switching: { request in
@@ -126,7 +126,7 @@
         func `a socket a caller accepted itself is served with its addresses and the value of the caller`() async throws {
             let listener = try await Socket.Listener(on: .ipv4(.loopback(port: 0)), io: .platform())
             let port = try #require(Self.port(try listener.address))
-            let client = try #require(Client(port: port))
+            let client = try #require(HTTP.Server.Client(port: port))
             defer { client.close() }
             client.send(Self.last)
             let told = Async.Promise<HTTP.Server.Responder.Facts>()
@@ -162,10 +162,10 @@
 
         @Test
         func `a switched conversation over any pair goes on over a socket`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(Self.parroting(events), events)
             defer { server.cancel() }
-            let client = try #require(Client(port: port))
+            let client = try #require(HTTP.Server.Client(port: port))
             defer { client.close() }
             client.send(upgrade + "early")
             #expect(await client.read(until: "early").hasSuffix("\r\n\r\nearly"))
@@ -173,7 +173,7 @@
 
         @Test
         func `a switch made for sockets alone gets 500 over another pair`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var served = Served(by: HTTP.Server.Responder(log: events.log, switching: switching))
             try await served.send(upgrade)
             #expect(try await served.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 500"))
@@ -315,7 +315,7 @@
 
         @Test(arguments: [true, false])
         func `a switched conversation over any pair is logged as cut only when it fails`(isWhole: Bool) async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var served = Served(by: Self.parroting(events))
             try await served.send(upgrade)
             _ = try await served.read(until: "\r\n\r\n")
@@ -335,7 +335,7 @@
             try await client.writer.write(request.span)
             await conversing.value
             let answer = try await Stream.Laws.read(once: &client.reader, maximum: 4_096)
-            #expect(String(decoding: answer.bytes.map(\.bitPattern), as: UTF8.self).hasSuffix("here"))
+            #expect(String(decoding: answer.bytes, as: UTF8.self).hasSuffix("here"))
         }
     }
 #endif

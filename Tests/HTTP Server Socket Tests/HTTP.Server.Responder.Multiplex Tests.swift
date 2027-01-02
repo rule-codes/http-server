@@ -50,7 +50,7 @@
             let responder = HTTP.Server.Responder(
                 log: { _ in },
                 answer: { request in
-                    let content = String(decoding: (request.content ?? []).map(\.bitPattern), as: UTF8.self)
+                    let content = String(decoding: request.content ?? [], as: UTF8.self)
                     return plain("\(request.method) \(request.target.reference ?? "") \(request.headers[.host].map(\.text)) \(request.headers[.cookie].map(\.text)) \(content).")
                 }
             )
@@ -373,7 +373,7 @@
 
         @Test
         func `an answer whose source fails resets its stream and leaves the others alone`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let broken = Async.Gate()
             let responder = HTTP.Server.Responder(
                 log: events.log,
@@ -427,7 +427,7 @@
 
         @Test
         func `an answer that HTTP2 cannot carry becomes 500`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let responder = HTTP.Server.Responder(log: events.log, answer: { _ in .init(status: .ok, headers: [Self.field("X", "a\nb")]) as IETF.RFC.`9110`.Message.Response<[Byte]> })
             var client = try Multiplexed(by: responder)
             let id = try await client.ask("/")
@@ -498,7 +498,7 @@
 
         @Test
         func `a tunnel is refused with the code that asks for HTTP1`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             var client = try Multiplexed(by: HTTP.Server.Responder(log: events.log, switching: switching))
             let id = try await client.ask([(":method", "CONNECT"), (":authority", "example.com:443")], end: .open)
             #expect(try await client.answer(on: id).reset == .http11Required)
@@ -536,7 +536,7 @@
         func `a socket a caller accepted itself is spoken to over HTTP2 until it ends, inside a frame too`() async throws {
             let listener = try await Socket.Listener(on: .ipv4(.loopback(port: 0)), io: .platform())
             let port = try #require(`HTTP.Server.Responder Tests`.port(try listener.address))
-            let client = try #require(Client(port: port))
+            let client = try #require(HTTP.Server.Client(port: port))
             defer { client.close() }
             var engine = try HTTP2.Connection(role: .client)
             let request = [(":method", "GET"), (":scheme", "http"), (":authority", "localhost"), (":path", "/")]

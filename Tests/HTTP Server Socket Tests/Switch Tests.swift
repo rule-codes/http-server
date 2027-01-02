@@ -28,7 +28,7 @@
         }
     }
 
-    func started(_ responder: HTTP.Server.Responder, _ events: Events) async throws -> (server: Task<Void, any Swift.Error>, port: Int) {
+    func started(_ responder: HTTP.Server.Responder, _ events: HTTP.Server.Event.Log) async throws -> (server: Task<Void, any Swift.Error>, port: Int) {
         let server = Task { try await responder.serve(host: try IETF.RFC.`3986`.URI.Host("127.0.0.1"), port: .init(0)) }
         return (server, try await events.port())
     }
@@ -36,10 +36,10 @@
     @Suite(.hang) struct `Switch Tests` {
         @Test
         func `an upgrade the client asked for gets 101 and the connection, which echoes`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, switching: switching), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send(upgrade)
             let head = await socket.read(until: "\r\n\r\n")
             #expect(head.hasPrefix("HTTP/1.1 101"))
@@ -54,10 +54,10 @@
 
         @Test
         func `a CONNECT gets 200 without a length and then a tunnel`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, switching: switching), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
             let head = await socket.read(until: "\r\n\r\n")
             #expect(head.hasPrefix("HTTP/1.1 200"))
@@ -71,10 +71,10 @@
 
         @Test
         func `bytes that came with the request are the first the function reads`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, switching: switching), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send(upgrade + "early bytes")
             let answer = await socket.read(until: "early bytes")
             #expect(answer.hasPrefix("HTTP/1.1 101"))
@@ -84,10 +84,10 @@
 
         @Test
         func `a content the function did not read is taken before the switch and is not handed over`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, arrivingSwitching: switching), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send("POST /echo HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade\r\nUpgrade: echo\r\nExpect: 100-continue\r\nContent-Length: 7\r\n\r\n")
             let invited = await socket.read(until: "\r\n\r\n")
             #expect(invited.hasPrefix("HTTP/1.1 100"))
@@ -100,10 +100,10 @@
 
         @Test
         func `a request whose content is over the limit is refused with 413 and is not switched`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 4 }, log: events.log, switching: switching), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send("POST /echo HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade\r\nUpgrade: echo\r\nContent-Length: 9\r\n\r\ntoo large")
             let answer = await socket.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 413"))
@@ -129,10 +129,10 @@
 
         @Test
         func `an HTTP/1.0 request is not upgraded`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, switching: switching), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send("GET /echo HTTP/1.0\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n")
             let answer = await socket.read(until: "refused")
             #expect(answer.contains(" 200"))
@@ -142,7 +142,7 @@
 
         @Test
         func `a switch made from another request is answered with 500 and never runs`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let ran = Async.Gate()
             let other = IETF.RFC.`9110`.Message.Request<[Byte]>(
                 method: .connect,
@@ -152,7 +152,7 @@
             let made = try Switch(tunnelling: other) { (_: consuming Switch.Connection, _: Switch.Stop) async in ran.open() }
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, switching: { _ in .switching(made) }), events)
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send("GET /plain HTTP/1.1\r\nHost: localhost\r\n\r\n")
             let answer = await socket.read(until: "\r\n\r\n")
             #expect(answer.hasPrefix("HTTP/1.1 500"))
@@ -163,7 +163,7 @@
 
         @Test
         func `the connection ends when the function returns at once`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(
                 .init(
                     limit: { _ in 64 },
@@ -179,7 +179,7 @@
                 events
             )
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
             #expect(await socket.ended())
@@ -189,7 +189,7 @@
         @Test
         func `the connection ends and is logged as cut off when the function throws`() async throws {
             struct Broken: Swift.Error {}
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(
                 .init(
                     limit: { _ in 64 },
@@ -207,7 +207,7 @@
                 events
             )
             defer { server.cancel() }
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
             #expect(await socket.ended())
@@ -217,15 +217,15 @@
 
         @Test
         func `other connections go on while one is switched, and a stop lets the switched ones say goodbye`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let (server, port) = try await started(.init(limit: { _ in 64 }, log: events.log, switching: switching), events)
-            let first = try #require(Client(port: port))
+            let first = try #require(HTTP.Server.Client(port: port))
             first.send(upgrade)
             #expect(await first.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
-            let second = try #require(Client(port: port))
+            let second = try #require(HTTP.Server.Client(port: port))
             second.send(upgrade)
             #expect(await second.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
-            let third = try #require(Client(port: port))
+            let third = try #require(HTTP.Server.Client(port: port))
             third.send("GET /other HTTP/1.1\r\nHost: localhost\r\n\r\n")
             #expect(await third.read(until: "refused").hasPrefix("HTTP/1.1 200"))
             first.send("one")
@@ -242,7 +242,7 @@
 
         @Test
         func `a function that does not end after it is told to stop is cancelled after the deadline`() async throws {
-            let events = Events()
+            let events = HTTP.Server.Event.Log()
             let cancelled = Async.Gate()
             let clock = Moved()
             var responder = HTTP.Server.Responder(
@@ -264,7 +264,7 @@
             )
             responder.clock = clock
             let (server, port) = try await started(responder, events)
-            let socket = try #require(Client(port: port))
+            let socket = try #require(HTTP.Server.Client(port: port))
             socket.send(upgrade)
             #expect(await socket.read(until: "\r\n\r\n").hasPrefix("HTTP/1.1 101"))
             await clock.advance(1)
