@@ -142,7 +142,9 @@
                 outgoing.headers.remove(.transferEncoding)
             }
             let uncounted = Self.tokens(outgoing.headers[.transferEncoding]).last.map { $0 != "chunked" } ?? false
-            let ending = closing || refusal != nil || uncounted || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
+            let closes = Self.tokens(outgoing.headers[.connection]).contains("close")
+            let ending =
+                closing || closes || refusal != nil || uncounted || exchanges.stopping || !(ended || arrival.isRestSmall(within: Self.rest))
             var bytes = Self.bytes(of: outgoing, answering: method, closing: ending, keeping: keeping && !ending)
             if bytes == nil {
                 log(.unwritable(method: method.description, path: path))
@@ -322,7 +324,7 @@
                 )
             }
             if closing {
-                response.headers.append(close)
+                if !tokens(response.headers[.connection]).contains("close") { response.headers.append(close) }
             } else if keeping {
                 response.headers.append(keepAlive)
             }

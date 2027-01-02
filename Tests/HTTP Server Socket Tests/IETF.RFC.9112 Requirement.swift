@@ -1,0 +1,25 @@
+#if Socket && !os(Windows)
+    enum Requirement: Swift.String, CaseIterable {
+        case octets = "2.2: a recipient parses a message as octets in an encoding that is a superset of US-ASCII"
+        case bareReturn = "2.2: a recipient takes a bare CR as invalid or replaces it with SP"
+        case spaceBeforeFields = "2.2: a recipient rejects or ignores whitespace between the start line and the first field"
+        case longTarget = "3: a request target longer than the server parses gets 414"
+        case host = "3.2: an HTTP/1.1 request without Host, and any request with two or an invalid one, gets 400"
+        case absoluteHost = "3.2.2: an origin server uses the host of an absolute target and ignores the Host field"
+        case absoluteForm = "3.2.2: a server accepts the absolute form"
+        case spaceBeforeColon = "5.1: whitespace between a field name and the colon gets 400"
+        case foldedLine = "5.2: a folded field line is refused with 400 or replaced with SP"
+        case chunked = "6.1, 7.1: a recipient parses and decodes the chunked transfer coding"
+        case oldCoding = "6.1: an HTTP/1.0 message with Transfer-Encoding has faulty framing and ends the connection"
+        case codingWithLength = "6.1: the connection is closed after a request with Transfer-Encoding and Content-Length"
+        case chunkedNotFinal = "6.3: a request whose last transfer coding is not chunked gets 400 and the connection is closed"
+        case invalidLength = "6.3: an invalid Content-Length, unless a list of one value, gets 400 and the connection is closed"
+        case incomplete = "6.3: a message that ends or times out before its length is incomplete and the connection is closed"
+        case largeNumber = "7.1: a recipient expects large hexadecimal numbers and does not overflow"
+        case chunkExtension = "7.1.1: a recipient ignores an unknown chunk extension"
+        case trailer = "7.1.2: a trailer field is kept apart and not merged into the header section unless its definition allows it"
+        case unreadBody = "9.3: a server reads the whole body of a request or closes after its answer"
+        case closeReceived = "9.6: after the close option of a request the server closes and processes no further request"
+        case closeSent = "9.6: after it sends the close option the server closes and processes no further request"
+    }
+#endif
