@@ -257,7 +257,7 @@
                     isSending = false
                 }
             }
-            var discarded = Stream.Messages(messages.surrender(), Discard(), limit: Cardinal(UInt(4096)))
+            var discarded = Stream.Messages(messages.surrender(), Discard(), limit: Cardinal(4096))
             while isSending {
                 do throws(Stream.Messages<Stream.Prefixed<Reader>, Discard>.Failure) {
                     isSending = try await discarded.next() != nil

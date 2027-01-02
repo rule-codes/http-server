@@ -18,7 +18,7 @@ extension HTTP.Server.Delivery {
     public static let capacity = 256
 
     public static func tag(_ bytes: [Byte]) -> IETF.RFC.`9110`.Representation.Validator.EntityTag {
-        let hash = IETF.RFC.`9923`.`FNV-1a`<Swift.UInt64>.hash(bytes.lazy.map(\.bitPattern))
+        let hash = IETF.RFC.`9923`.`FNV-1a`<Swift.UInt64>.hash(bytes.lazy.map({ $0.bitPattern }))
         let hex = Swift.String(hash, radix: 16, uppercase: false)
         return .init(
             value: Swift.String(repeating: "0", count: Swift.max(0, 16 - hex.count)) + hex,

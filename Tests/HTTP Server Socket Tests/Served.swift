@@ -53,7 +53,7 @@
             var received = ""
             while !received.contains(marker) {
                 let next = try await Stream.Laws.read(once: &client.reader, maximum: 4_096)
-                received += String(decoding: next.bytes.map(\.bitPattern), as: UTF8.self)
+                received += String(decoding: next.bytes, as: UTF8.self)
                 if next.ended { break }
             }
             return received

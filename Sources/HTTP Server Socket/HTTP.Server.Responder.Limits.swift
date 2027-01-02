@@ -13,7 +13,7 @@
 
             public var pause: Duration = .seconds(60)
 
-            public var connections: Cardinal = Cardinal(UInt(4_096))
+            public var connections: Cardinal = 4_096
 
             public var write: Duration = .seconds(60)
 

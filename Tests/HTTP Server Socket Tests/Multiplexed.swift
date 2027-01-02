@@ -39,7 +39,7 @@
 
             var reset: HTTP2.Error.Code?
 
-            var text: String { String(decoding: body.map(\.bitPattern), as: UTF8.self) }
+            var text: String { String(decoding: body, as: UTF8.self) }
 
             var status: String? { heads.last { $0[":status"] != nil }?[":status"] }
 

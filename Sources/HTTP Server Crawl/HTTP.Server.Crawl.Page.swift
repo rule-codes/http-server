@@ -104,7 +104,7 @@ extension HTTP.Server.Crawl.Page {
     }
 
     static func text(of response: IETF.RFC.`9110`.Message.Response<[Byte]>) -> String {
-        String(decoding: (response.content ?? []).map(\.bitPattern), as: UTF8.self)
+        String(decoding: response.content ?? [], as: UTF8.self)
     }
 
     static func halves(of text: Substring, around marker: String) -> (before: Substring, after: Substring)? {

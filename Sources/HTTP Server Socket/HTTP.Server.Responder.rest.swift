@@ -20,7 +20,7 @@
             _ rest: consuming Stream.Prefixed<Reader>,
             on clock: Clocked
         ) async where Reader.End == Void, Clocked.Duration == Duration {
-            var discarded = Stream.Messages(rest, Discard(), limit: Cardinal(UInt(4096)))
+            var discarded = Stream.Messages(rest, Discard(), limit: Cardinal(4096))
             let end = clock.deadline(in: deadline ?? Self.deadline)
             var isSending = true
             while isSending {

@@ -14,7 +14,7 @@
         static func text(of authority: IETF.RFC.`3986`.URI.Authority) -> Swift.String {
             var bytes: [Byte] = []
             IETF.RFC.`3986`.URI.Authority.serialize(IETF.RFC.`3986`.URI.Authority(host: authority.host, port: authority.port), into: &bytes)
-            return Swift.String(decoding: bytes.lazy.map(\.bitPattern), as: UTF8.self)
+            return Swift.String(decoding: bytes, as: UTF8.self)
         }
     }
 #endif

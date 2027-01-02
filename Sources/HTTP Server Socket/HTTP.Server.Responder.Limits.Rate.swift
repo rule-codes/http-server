@@ -9,7 +9,7 @@
 
             public var bytes: Cardinal
 
-            public init(grace: Duration = .seconds(20), bytes: Cardinal = Cardinal(UInt(500))) {
+            public init(grace: Duration = .seconds(20), bytes: Cardinal = 500) {
                 self.grace = grace
                 self.bytes = bytes
             }

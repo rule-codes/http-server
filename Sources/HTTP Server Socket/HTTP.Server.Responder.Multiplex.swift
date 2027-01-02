@@ -50,7 +50,7 @@
     }
 
     extension HTTP.Server.Responder.Multiplex {
-        static let held = Cardinal(UInt(16_793_600))
+        static let held = Cardinal(16_793_600)
 
         private func change<Value: Sendable>(_ body: (inout State) -> Value) -> Value {
             let (value, signals) = state.withLock { state in
